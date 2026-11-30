@@ -1,24 +1,31 @@
 {
   "schema": 1,
-  "generated_at": "2026-11-27T11:51:27+08:00",
-  "run_id": "20261127T115127-45c432b4",
+  "generated_at": "2026-11-30T11:18:16+08:00",
+  "run_id": "20261130T111816-3964b305",
   "categories": {
     "s3": {
       "dataset": "54504_with_alternative",
       "state": "ok",
       "error": null,
-      "last_success_at": "2026-11-27T11:51:27+08:00",
-      "success_run_id": "20261127T115127-45c432b4",
+      "last_success_at": "2026-11-30T11:18:16+08:00",
+      "success_run_id": "20261130T111816-3964b305",
       "base": {
         "last_updated": "2026-11-27 09:11:12",
         "upstream_max_date": "2026/11/02"
       },
       "scanned": {
         "pages": 20,
-        "rows": 250
+        "rows": 249
       },
       "additions": [],
-      "supersedes": [],
+      "supersedes": [
+        {
+          "品名鍵": "易多巴注射液",
+          "公告更新時間": "2025/01/13",
+          "許可證字號": "衛署藥製字第049695號",
+          "指紋": "1.歐舒邁克有限公司表示,因生產問題目前控貨中,預計115年第一季恢復供應。2.建議以同成分及不同含量之預混型注射劑型替代,如:◎\"南光\"吉利命注射液3毫克/毫升GIPAMINEINJECTION3MG/ML\"N.K.\"(衛署藥製字第046457號)(訂購請洽南光化學製藥股份有限公司)或其他含Dopamine注射劑型替代,如:◎得保命注射液40毫克/毫升DOPAMININJECTION40MG/ML\"VPC\"(衛署藥製字第032704號)(訂購請洽信東生技股份有限公司)3.建議由專業醫療人員評估後,依照病人情況選擇合適之藥品治療,並重新評估治療劑量與療效,且密切監測療效與副作用。"
+        }
+      ],
       "excluded_no_license": [
         {
           "_案件編號": "1091713",
@@ -46,8 +53,8 @@
       "dataset": "54505_no_alternative",
       "state": "ok",
       "error": null,
-      "last_success_at": "2026-11-27T11:51:27+08:00",
-      "success_run_id": "20261127T115127-45c432b4",
+      "last_success_at": "2026-11-30T11:18:16+08:00",
+      "success_run_id": "20261130T111816-3964b305",
       "base": {
         "last_updated": "2026-11-27 09:11:12",
         "upstream_max_date": "2026/11/02"
@@ -64,17 +71,27 @@
       "dataset": "54506_resolved",
       "state": "ok",
       "error": null,
-      "last_success_at": "2026-11-27T11:51:27+08:00",
-      "success_run_id": "20261127T115127-45c432b4",
+      "last_success_at": "2026-11-30T11:18:16+08:00",
+      "success_run_id": "20261130T111816-3964b305",
       "base": {
         "last_updated": "2026-11-27 09:11:12",
         "upstream_max_date": "2026/11/02"
       },
       "scanned": {
         "pages": 32,
-        "rows": 406
+        "rows": 407
       },
-      "additions": [],
+      "additions": [
+        {
+          "編號": "dsms-1131327",
+          "公告更新時間": "2025/12/09",
+          "中文品名": "易多巴注射液\nEasydopa Injection",
+          "許可證字號": "衛署藥製字第049695號",
+          "供應狀態": "已於114年12月9日恢復正常供應",
+          "_來源": "dsms",
+          "_案件編號": "1131327"
+        }
+      ],
       "supersedes": [],
       "excluded_no_license": []
     }
