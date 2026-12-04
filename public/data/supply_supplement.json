@@ -1,21 +1,21 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-01T09:10:05+08:00",
-  "run_id": "20261201T091005-3947a6ad",
+  "generated_at": "2026-12-04T09:10:03+08:00",
+  "run_id": "20261204T091003-e899c453",
   "categories": {
     "s3": {
       "dataset": "54504_with_alternative",
       "state": "ok",
       "error": null,
-      "last_success_at": "2026-12-01T09:10:05+08:00",
-      "success_run_id": "20261201T091005-3947a6ad",
+      "last_success_at": "2026-12-04T09:10:03+08:00",
+      "success_run_id": "20261204T091003-e899c453",
       "base": {
         "last_updated": "2026-11-27 09:11:12",
         "upstream_max_date": "2026/11/02"
       },
       "scanned": {
         "pages": 20,
-        "rows": 249
+        "rows": 248
       },
       "additions": [],
       "supersedes": [
@@ -24,6 +24,12 @@
           "公告更新時間": "2025/01/13",
           "許可證字號": "衛署藥製字第049695號",
           "指紋": "1.歐舒邁克有限公司表示,因生產問題目前控貨中,預計115年第一季恢復供應。2.建議以同成分及不同含量之預混型注射劑型替代,如:◎\"南光\"吉利命注射液3毫克/毫升GIPAMINEINJECTION3MG/ML\"N.K.\"(衛署藥製字第046457號)(訂購請洽南光化學製藥股份有限公司)或其他含Dopamine注射劑型替代,如:◎得保命注射液40毫克/毫升DOPAMININJECTION40MG/ML\"VPC\"(衛署藥製字第032704號)(訂購請洽信東生技股份有限公司)3.建議由專業醫療人員評估後,依照病人情況選擇合適之藥品治療,並重新評估治療劑量與療效,且密切監測療效與副作用。"
+        },
+        {
+          "品名鍵": "\"隆柏\"福祿安持續性注射液",
+          "公告更新時間": "2025/12/04",
+          "許可證字號": "衛署藥輸字第005037號",
+          "指紋": "1.本品項因許可證已屆期,已不再供應。2.建議由專業醫療人員評估後,依病人狀況及臨床經驗選用其他長效針劑替代(如含有Risperidone、Paliperidonepalmitate、Aripiprazolemonohydrate、Haloperidoldecanoate成分之藥品)或同成分口服劑型藥品替代,並於使用前需重新調整用法、評估劑量、衛教病人及密切監測療效與副作用。另,轉換不同藥品時需注意首次使用之注意事項。3.已於113年2月及4月核准FlupentixolDecanoate注射劑型之專案進口藥品,為英屬維京群島商勵達生技有限公司台灣分公司之FlupentixolDecanoate(Atixol®)DepotInjection及保瑞藥業股份有限公司之FlupentixolDecanoate(Fluanxol®)DepotInjection,將於庫存用罄後不再供應。4.倘醫療院所仍有該品項之使用需求,得依藥事法第48-2條向本署申請專案製造或輸入。"
         }
       ],
       "excluded_no_license": [
@@ -53,8 +59,8 @@
       "dataset": "54505_no_alternative",
       "state": "ok",
       "error": null,
-      "last_success_at": "2026-12-01T09:10:05+08:00",
-      "success_run_id": "20261201T091005-3947a6ad",
+      "last_success_at": "2026-12-04T09:10:03+08:00",
+      "success_run_id": "20261204T091003-e899c453",
       "base": {
         "last_updated": "2026-11-27 09:11:12",
         "upstream_max_date": "2026/11/02"
@@ -71,8 +77,8 @@
       "dataset": "54506_resolved",
       "state": "ok",
       "error": null,
-      "last_success_at": "2026-12-01T09:10:05+08:00",
-      "success_run_id": "20261201T091005-3947a6ad",
+      "last_success_at": "2026-12-04T09:10:03+08:00",
+      "success_run_id": "20261204T091003-e899c453",
       "base": {
         "last_updated": "2026-11-27 09:11:12",
         "upstream_max_date": "2026/11/02"
