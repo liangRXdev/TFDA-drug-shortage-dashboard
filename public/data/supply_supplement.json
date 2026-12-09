@@ -1,12 +1,12 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-08T09:10:03+08:00",
-  "run_id": "20261208T091003-98379475",
+  "generated_at": "2026-12-09T09:10:10+08:00",
+  "run_id": "20261209T091010-7a6efc3c",
   "categories": {
     "s3": {
       "dataset": "54504_with_alternative",
-      "state": "ok",
-      "error": null,
+      "state": "error",
+      "error": "s3：請求失敗（('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))）",
       "last_success_at": "2026-12-08T09:10:03+08:00",
       "success_run_id": "20261208T091003-98379475",
       "base": {
@@ -53,8 +53,8 @@
       "dataset": "54505_no_alternative",
       "state": "ok",
       "error": null,
-      "last_success_at": "2026-12-08T09:10:03+08:00",
-      "success_run_id": "20261208T091003-98379475",
+      "last_success_at": "2026-12-09T09:10:10+08:00",
+      "success_run_id": "20261209T091010-7a6efc3c",
       "base": {
         "last_updated": "2026-12-04 17:19:13",
         "upstream_max_date": "2026/11/02"
@@ -71,8 +71,8 @@
       "dataset": "54506_resolved",
       "state": "ok",
       "error": null,
-      "last_success_at": "2026-12-08T09:10:03+08:00",
-      "success_run_id": "20261208T091003-98379475",
+      "last_success_at": "2026-12-09T09:10:10+08:00",
+      "success_run_id": "20261209T091010-7a6efc3c",
       "base": {
         "last_updated": "2026-12-04 17:19:13",
         "upstream_max_date": "2026/11/02"
