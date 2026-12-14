@@ -15,6 +15,7 @@ opendata 104／105／106 停更期間，以食藥署「西藥供應資訊」網�
 - 兩輪掃描（D8）：掃描中網站有變動時，單輪快照可能是不同時間點拼起來的。
 - 熔斷（D9 r6）：「孤兒」supersedes（同類 additions 沒有同證號新版者）過多視為改版或
   命名規則變動，該類 error，不自動放寬；另設總量上限防系統性解析錯誤整批替換。
+  r7：人工確認過的孤兒列入 CONFIRMED_ORPHANS 不計入孤兒上限；熔斷時 log 逐筆列出明細。
 
 為什麼不在 CI 跑：同機關的 consumer.fda.gov.tw 已證實封鎖境外 IP；dsms 的 CI 可達性
 未驗證（D3）。由本機 scripts/update_supplement.py 每日排程呼叫。
@@ -60,7 +61,35 @@ REQUEST_TIMEOUT = 30
 CAP_MIN = 3                    # D9 熔斷：孤兒 supersedes ≤ max(CAP_MIN, floor(CAP_RATIO × |O|))
 CAP_RATIO = 0.02
 CAP_TOTAL_RATIO = 0.10         # D9 r6 總量上限：全部 supersedes ≤ max(孤兒上限, floor(10% × |O|))
-MAX_ATTEMPTS = 2               # 兩輪掃描不一致時，整次重試一次
+# D9 r7：人工確認過的孤兒（網站已撤下、沒有轉列他類的公告），不計入孤兒上限、仍計入總量上限。
+# 鍵＝(norm(許可證字號), 公告更新時間)；只能人工 commit 新增（D9「不自動放寬」）。
+# 主檔（opendata）更新後不再出現的項目，log 會列為「未使用」，屆時可刪。
+CONFIRMED_ORPHANS = {
+    "s3": frozenset({
+        # 2026-12-14 Issue #8 診斷：食藥署撤下 20 筆，s2／s4 無對應新增，網站無新公告
+        ("衛署藥輸字第021439號", "2026/07/29"),   # 安室律注射劑3公絲/公撮
+        ("衛署藥輸字第023695號", "2026/04/16"),   # 艾弗目P無菌眼用液劑0.15%
+        ("衛署藥製字第045972號", "2026/03/09"),   # "美時"停敏膜衣錠5毫克
+        ("衛署藥輸字第021157號", "2025/06/17"),   # 汰癌勝注射液(派立達師)
+        ("衛署藥輸字第R00049號", "2025/02/10"),   # 碘化固醇酮注射液
+        ("衛署藥輸字第021157號", "2025/02/07"),   # 汰癌勝注射液(派立達師)
+        ("衛署藥輸字第016483號", "2024/12/30"),   # 愛舒特開明眼藥水2%
+        ("衛署藥輸字第024239號", "2024/11/01"),   # 千憂解60毫克
+        ("衛署藥輸字第024240號", "2024/11/01"),   # 千憂解30毫克
+        ("衛署菌疫輸字第000856號", "2024/08/22"),  # 保蓓TM人類乳突病毒第16/18型疫苗
+        ("衛署藥製字第020215號", "2024/08/16"),   # "杏輝"金貝比嬰兒洗劑
+        ("衛署藥輸字第018279號", "2024/07/26"),   # "納寶"菲康汀持續性藥效錠
+        ("衛署藥輸字第024926號", "2024/07/26"),   # 頗得斯安浣腸劑1公克/100毫升
+        ("衛署藥輸字第016851號", "2024/07/03"),   # 點必效眼藥膏
+        ("衛署藥輸字第011917號", "2024/02/05"),   # 除鐵能凍晶注射劑500毫克
+        ("衛署藥製字第041628號", "2024/01/30"),   # 萬博黴懸液用粉50公絲/公撮(安莫西林)
+        ("衛署菌疫輸字第000700號", "2023/04/20"),  # 羅飛龍-A注射劑
+        ("衛署藥輸字第017283號", "2023/02/25"),   # 滿克特300毫克腸溶膜衣錠
+        ("衛署藥製字第033223號", "2023/02/04"),   # 微量元素注射液
+        ("衛署藥輸字第021032號", "2022/12/21"),   # 樂拿舒注射劑10,000K.U.
+    }),
+}
+MAX_ATTEMPTS = 2             # 兩輪掃描不一致時，整次重試一次
 FUTURE_TOLERANCE_DAYS = 1      # 日期不得晚於今天＋1 天（台灣時區）
 
 GRID_TARGET = "ctl00$ContentPlaceHolder1$grvDrug"
@@ -86,6 +115,14 @@ WHITESPACE = re.compile(
 
 class ScrapeError(Exception):
     """單一類別無法產出可信結果；該類 error，其他類照常。"""
+
+
+class CapError(ScrapeError):
+    """D9 熔斷；details 供 log 逐筆列出（待辦 #8-2），不寫入輸出檔。"""
+
+    def __init__(self, message, details):
+        super().__init__(message)
+        self.details = details
 
 
 class MainFileError(Exception):
@@ -638,22 +675,56 @@ def orphan_supersedes(supersedes, additions):
     return orphans
 
 
-def check_cap(supersedes, main_rows, category, additions=()):
-    """D9 熔斷（r6）：任一條成立 → error；不自動放寬。
+def orphan_key(entry):
+    return (norm(entry.get("許可證字號")), entry.get("公告更新時間"))
 
-    - 孤兒 supersedes > max(3, floor(2% × |O|))
+
+def split_confirmed(orphans, confirmed):
+    """D9 r7：(未確認孤兒, 已確認孤兒)。空證號永不視為已確認。"""
+    keys = {(norm(lic), d) for lic, d in confirmed}
+    unknown, known = [], []
+    for o in orphans:
+        (known if orphan_key(o)[0] and orphan_key(o) in keys else unknown).append(o)
+    return unknown, known
+
+
+def cap_log_lines(category, details):
+    """熔斷時逐筆明細（Issue #8 待辦 2）：只進 log，不寫輸出檔。"""
+    def row(label, items, fields):
+        lines = [f"   {category} {label} {len(items)} 筆"]
+        for item in items:
+            lines.append("     - " + "｜".join(str(item.get(f) or "").split("\n")[0] for f in fields))
+        return lines
+    sup_fields = ("品名鍵", "公告更新時間", "許可證字號")
+    return (row("未確認孤兒", details.get("orphans", []), sup_fields)
+            + row("已確認孤兒", details.get("confirmed_orphans", []), sup_fields)
+            + row("網站新出現", details.get("additions", []),
+                  ("_案件編號", "公告更新時間", "中文品名", "許可證字號"))
+            + row("空證號排除", details.get("excluded_no_license", []),
+                  ("_案件編號", "公告更新時間", "中文品名")))
+
+
+def check_cap(supersedes, main_rows, category, additions=(), confirmed=None):
+    """D9 熔斷（r7）：任一條成立 → raise CapError；不自動放寬。回傳已確認孤兒（供 log）。
+
+    - 未確認孤兒 supersedes > max(3, floor(2% × |O|))；CONFIRMED_ORPHANS 列的不計
     - 全部 supersedes > max(上式, floor(10% × |O|))：配對只證明「有新版」，不證明新版解析正確，
-      系統性解析錯誤會讓每列都「改版」而整批替換，以總量上限擋下
+      系統性解析錯誤會讓每列都「改版」而整批替換，以總量上限擋下（已確認孤兒照計）
     """
+    if confirmed is None:
+        confirmed = CONFIRMED_ORPHANS.get(category, frozenset())
     cap = max(CAP_MIN, int(CAP_RATIO * len(main_rows)))
     total_cap = max(cap, int(CAP_TOTAL_RATIO * len(main_rows)))
-    orphans = orphan_supersedes(supersedes, additions)
+    orphans, known = split_confirmed(orphan_supersedes(supersedes, additions), confirmed)
+    details = {"orphans": orphans, "confirmed_orphans": known, "additions": list(additions)}
+    note = f"（另有已確認孤兒 {len(known)} 筆不計）" if known else ""
     if len(orphans) > cap:
-        raise ScrapeError(f"{category}：無同證號新版的 supersedes {len(orphans)} 筆超過熔斷上限 {cap}"
-                          "（改版或命名規則變動？確認後人工調整 CAP_*）")
+        raise CapError(f"{category}：無同證號新版的 supersedes {len(orphans)} 筆超過熔斷上限 {cap}{note}"
+                       "（改版或命名規則變動？確認後人工調整 CAP_*）", details)
     if len(supersedes) > total_cap:
-        raise ScrapeError(f"{category}：supersedes 共 {len(supersedes)} 筆超過熔斷總量上限 {total_cap}"
-                          "（大量修訂或解析錯誤？確認後人工調整 CAP_*）")
+        raise CapError(f"{category}：supersedes 共 {len(supersedes)} 筆超過熔斷總量上限 {total_cap}"
+                       "（大量修訂或解析錯誤？確認後人工調整 CAP_*）", details)
+    return known
 
 
 def process_category(client, category, pages, main, today):
@@ -689,7 +760,19 @@ def process_category(client, category, pages, main, today):
         added_rows, removed = diff_units(main_items, site_items, category)
         added = [r for r in (fetch(row, hidden) for row, hidden in added_rows) if r is not None]
     supersedes = [supersede_entry(r, category) for r in removed]
-    check_cap(supersedes, main_rows, category, added)
+    try:
+        known = check_cap(supersedes, main_rows, category, added)
+    except CapError as exc:
+        exc.details["excluded_no_license"] = excluded
+        raise
+    confirmed = CONFIRMED_ORPHANS.get(category, frozenset())
+    if confirmed:
+        used = {orphan_key(o) for o in known}
+        unused = sorted(k for k in confirmed if (norm(k[0]), k[1]) not in used)
+        print(f"ℹ️ {category}：已確認孤兒 {len(known)} 筆不計入熔斷；清單中未使用 {len(unused)} 筆"
+              + ("（主檔已不含者可從 CONFIRMED_ORPHANS 移除）" if unused else ""))
+        for lic_no, d in unused:
+            print(f"     - 未使用：{lic_no}｜{d}")
     return {
         "scanned": {"pages": len(pages), "rows": len(located)},
         "additions": added,
@@ -926,6 +1009,9 @@ def run(main_path=MAIN_PATH, output_path=OUTPUT_PATH, client=None, now=None):
                   f"空證號排除 {len(c['excluded_no_license'])} 筆）")
         else:
             print(f"❌ {category}：{c['error']}（沿用上次成功結果：{c['last_success_at']}）")
+            if isinstance(outcomes[category], CapError):
+                for line in cap_log_lines(category, outcomes[category].details):
+                    print(line)
     return 0 if all(c["state"] == "ok" for c in payload["categories"].values()) else 2
 
 
