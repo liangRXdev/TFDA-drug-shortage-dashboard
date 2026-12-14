@@ -720,6 +720,97 @@ def test_d9r6_flow_disappeared_rows_still_trip(tmp_path):
     assert code == 2 and s3["state"] == "error" and "無同證號新版" in s3["error"]
 
 
+# D9 r7：已確認孤兒（CONFIRMED_ORPHANS）不計入孤兒上限、仍計入總量上限
+def dated_entry(lic_no, d):
+    return {"品名鍵": "x", "公告更新時間": d, "許可證字號": lic_no, "指紋": "x"}
+
+
+def test_d9r7_confirmed_orphans_not_counted():
+    """Issue #8 實況：|O|＝244（cap 4、總量 24），20 筆孤兒全部已確認 → 放行。"""
+    supersedes = [dated_entry(lic(i), "2024/01/01") for i in range(20)]
+    confirmed = {(lic(i), "2024/01/01") for i in range(20)}
+    known = sup.check_cap(supersedes, [{}] * 244, "s3", (), confirmed)
+    assert len(known) == 20
+
+
+def test_d9r7_unconfirmed_still_trip_and_message_mentions_confirmed():
+    supersedes = [dated_entry(lic(i), "2024/01/01") for i in range(25)]
+    confirmed = {(lic(i), "2024/01/01") for i in range(20)}  # 剩 5 筆未確認 > cap 4
+    with pytest.raises(sup.CapError, match="無同證號新版.*5 筆.*已確認孤兒 20 筆") as ei:
+        sup.check_cap(supersedes, [{}] * 244, "s3", (), confirmed)
+    assert len(ei.value.details["orphans"]) == 5
+    assert len(ei.value.details["confirmed_orphans"]) == 20
+
+
+def test_d9r7_confirmed_still_counted_in_total_cap():
+    supersedes = [dated_entry(lic(i), "2024/01/01") for i in range(25)]
+    confirmed = {(lic(i), "2024/01/01") for i in range(25)}  # 孤兒 0，但總量 25 > 24
+    with pytest.raises(sup.CapError, match="總量"):
+        sup.check_cap(supersedes, [{}] * 244, "s3", (), confirmed)
+
+
+@pytest.mark.parametrize("entry,confirmed,is_known", [
+    (dated_entry(lic(1), "2024/01/01"), {(lic(1), "2024/01/02")}, False),       # 日期不同
+    (dated_entry(lic(1), "2024/01/01"), {(lic(2), "2024/01/01")}, False),       # 證號不同
+    (dated_entry(f" {lic(1)} ", "2024/01/01"), {(lic(1), "2024/01/01")}, True),  # 證號正規化
+    (dated_entry("", "2024/01/01"), {("", "2024/01/01")}, False),               # 空證號永不確認
+    (dated_entry(None, "2024/01/01"), {("", "2024/01/01")}, False),
+])
+def test_d9r7_confirmed_matching(entry, confirmed, is_known):
+    unknown, known = sup.split_confirmed([entry], confirmed)
+    assert (known == [entry]) is is_known and (unknown == [entry]) is (not is_known)
+
+
+def test_d9r7_confirmed_list_is_well_formed():
+    for category, keys in sup.CONFIRMED_ORPHANS.items():
+        assert category in sup.CATEGORIES
+        for lic_no, d in keys:
+            assert sup.LICENSE_PATTERN.match(lic_no), lic_no
+            assert sup.strict_date(d) is not None, d
+    assert len(sup.CONFIRMED_ORPHANS["s3"]) == 20
+
+
+def test_d9r7_flow_confirmed_orphans_pass(tmp_path, monkeypatch, capsys):
+    confirmed = frozenset({(lic(i), "2026/08/01") for i in range(5)} | {(lic(77), "2020/01/01")})
+    monkeypatch.setitem(sup.CONFIRMED_ORPHANS, "s3", confirmed)
+    code, out = revision_case(tmp_path, same_license=False)
+    s3 = out["categories"]["s3"]
+    assert s3["state"] == "ok", s3.get("error")
+    assert len(s3["supersedes"]) == 5
+    log = capsys.readouterr().out
+    assert "已確認孤兒 5 筆不計入熔斷；清單中未使用 1 筆" in log
+    assert f"未使用：{lic(77)}｜2020/01/01" in log
+
+
+def test_issue8_cap_error_logs_each_item(tmp_path, capsys):
+    """Issue #8 待辦 2：熔斷時 log 逐筆列出孤兒、網站新出現、空證號排除；輸出檔不變。"""
+    code, out = revision_case(tmp_path, same_license=False)
+    assert out["categories"]["s3"]["state"] == "error"
+    log = capsys.readouterr().out
+    assert "s3 未確認孤兒 5 筆" in log and "s3 已確認孤兒 0 筆" in log
+    for i in range(5):
+        assert f"修訂藥{i}｜2026/08/01｜{lic(i)}" in log
+        assert f"｜2026/10/01｜修訂藥{i}｜{lic(100 + i)}" in log
+    assert "s3 空證號排除 0 筆" in log
+    assert "details" not in json.dumps(out, ensure_ascii=False)
+
+
+def test_issue8_cap_error_logs_excluded_no_license(tmp_path, monkeypatch, capsys):
+    real = sup.check_cap
+
+    def tripping(supersedes, main_rows, category, additions=(), confirmed=None):
+        if category == "s3":
+            raise sup.CapError("s3：測試熔斷", {"orphans": [], "confirmed_orphans": [],
+                                               "additions": list(additions)})
+        return real(supersedes, main_rows, category, additions, confirmed)
+
+    monkeypatch.setattr(sup, "check_cap", tripping)
+    site = {"s3": [drug("1091713", "2025/07/22", "雙硫代丁二酸注射劑", license_no="")], "s4": [], "s2": []}
+    code, out = run_once(tmp_path, FakeSite(site), main_file(tmp_path, {}))
+    log = capsys.readouterr().out
+    assert "s3 空證號排除 1 筆" in log and "1091713｜2025/07/22｜雙硫代丁二酸注射劑" in log
+
+
 # ----------------------------------------------------------------------
 # A8／A9：主檔不可用、原子寫入
 # ----------------------------------------------------------------------
