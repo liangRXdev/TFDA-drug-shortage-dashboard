@@ -113,15 +113,28 @@ WHITESPACE = re.compile(
 )
 
 
+ERROR_KINDS = ("cap_orphan", "cap_total", "network", "unstable", "data")
+
+
 class ScrapeError(Exception):
-    """單一類別無法產出可信結果；該類 error，其他類照常。"""
+    """單一類別無法產出可信結果；該類 error，其他類照常。
+
+    kind（Issue #8 待辦 3）寫入輸出檔 error_kind，前端依此顯示白話文案；原始訊息只給 log：
+    network＝連線／HTTP／跳轉（下次排程自動重試）、unstable＝掃描期間網站有更新、
+    cap_*＝D9 熔斷（count＝觸發的筆數）、data＝其餘格式或契約不符。
+    """
+
+    def __init__(self, message, kind="data", count=None):
+        super().__init__(message)
+        self.kind = kind
+        self.count = count
 
 
 class CapError(ScrapeError):
     """D9 熔斷；details 供 log 逐筆列出（待辦 #8-2），不寫入輸出檔。"""
 
-    def __init__(self, message, details):
-        super().__init__(message)
+    def __init__(self, message, details, kind, count):
+        super().__init__(message, kind, count)
         self.details = details
 
 
@@ -452,7 +465,7 @@ def latest_history(detail, row, category, today):
     newest = max(h["date"] for h in history)
     if newest != row.date:
         raise ScrapeError(f"{category} {row.case_no}：詳情最新日期 {newest} ≠ 列表日期 {row.date}"
-                          "（列表抓完後網站已更新？）")
+                          "（列表抓完後網站已更新？）", "unstable")
     same_day = [h for h in history if h["date"] == newest]
     # R5：規格要求「內容完全相同」；用 norm 比較會把換行不同的兩版當成相同
     if len({display_text(h["text"]) for h in same_day}) != 1:
@@ -513,17 +526,19 @@ class DsmsClient:
         try:
             r = getattr(self.session, method)(url, timeout=REQUEST_TIMEOUT, **kwargs)
             text = r.content.decode("utf-8")
-        except (requests.RequestException, UnicodeDecodeError) as exc:
-            raise ScrapeError(f"{category}：請求失敗（{exc}）") from exc
+        except requests.RequestException as exc:
+            raise ScrapeError(f"{category}：請求失敗（{exc}）", "network") from exc
+        except UnicodeDecodeError as exc:
+            raise ScrapeError(f"{category}：請求失敗（回應不是 UTF-8：{exc}）") from exc
         # R7：只接受 200（raise_for_status 會放過 206 等其他 2xx）
         if r.status_code != 200:
-            raise ScrapeError(f"{category}：HTTP {r.status_code}")
+            raise ScrapeError(f"{category}：HTTP {r.status_code}", "network")
         final = urlparse(r.url)
         s_values = parse_qs(final.query).get("s", [])
         if (final.scheme != "https" or final.hostname != DSMS_HOST
                 or final.path.lower() != expect_path
                 or s_values != [str(CATEGORIES[category]["s"])]):
-            raise ScrapeError(f"{category}：跳轉到非預期頁 {final.scheme}://{final.hostname}{final.path}?{final.query}")
+            raise ScrapeError(f"{category}：跳轉到非預期頁 {final.scheme}://{final.hostname}{final.path}?{final.query}", "network")
         return text
 
     def get_list(self, category):
@@ -595,7 +610,7 @@ def observe_twice(client, attempts=MAX_ATTEMPTS):
             return {c: (first[c] if isinstance(first[c], ScrapeError) else second[c])
                     for c in SCAN_ORDER}
         print(f"⚠️ 第 {attempt} 次觀測：兩輪掃描結果不一致（掃描中網站有變動？）")
-    err = ScrapeError("兩輪掃描結果不一致（重試後仍是），無法確認快照完整")
+    err = ScrapeError("兩輪掃描結果不一致（重試後仍是），無法確認快照完整", "unstable")
     return {c: err for c in SCAN_ORDER}
 
 
@@ -720,10 +735,10 @@ def check_cap(supersedes, main_rows, category, additions=(), confirmed=None):
     note = f"（另有已確認孤兒 {len(known)} 筆不計）" if known else ""
     if len(orphans) > cap:
         raise CapError(f"{category}：無同證號新版的 supersedes {len(orphans)} 筆超過熔斷上限 {cap}{note}"
-                       "（改版或命名規則變動？確認後人工調整 CAP_*）", details)
+                       "（改版或命名規則變動？確認後人工調整 CAP_*）", details, "cap_orphan", len(orphans))
     if len(supersedes) > total_cap:
         raise CapError(f"{category}：supersedes 共 {len(supersedes)} 筆超過熔斷總量上限 {total_cap}"
-                       "（大量修訂或解析錯誤？確認後人工調整 CAP_*）", details)
+                       "（大量修訂或解析錯誤？確認後人工調整 CAP_*）", details, "cap_total", len(supersedes))
     return known
 
 
@@ -878,6 +893,14 @@ def category_problems(cat, category, today):
     state = cat.get("state")
     if state not in ("ok", "error") or (state == "ok") != (cat.get("error") is None):
         problems.append(f"{category}：state／error 不一致")
+    # error_kind／error_count 是 Issue #8 新增欄位：舊檔沒有這兩鍵仍合法（前檔沿用不可因此作廢）
+    kind, count = cat.get("error_kind"), cat.get("error_count")
+    if state == "ok" and (kind is not None or count is not None):
+        problems.append(f"{category}：ok 卻帶有 error_kind／error_count")
+    if state == "error" and not (kind is None or kind in ERROR_KINDS):
+        problems.append(f"{category}：error_kind 無效（{kind!r}）")
+    if not (count is None or (type(count) is int and count >= 0)):
+        problems.append(f"{category}：error_count 無效（{count!r}）")
     lists = [cat.get(k) for k in ("additions", "supersedes", "excluded_no_license")]
     if not all(isinstance(x, list) for x in lists):
         return problems + [f"{category}：additions／supersedes／excluded_no_license 不是陣列"]
@@ -950,9 +973,10 @@ def build_output(outcomes, previous, main, now, run_id):
         outcome = outcomes[category]
         entry = {"dataset": CATEGORIES[category]["dataset"]}
         if isinstance(outcome, ScrapeError):
-            entry.update(state="error", error=str(outcome), **carried_over(previous, category))
+            entry.update(state="error", error=str(outcome), error_kind=outcome.kind,
+                         error_count=outcome.count, **carried_over(previous, category))
         else:
-            entry.update(state="ok", error=None, last_success_at=now.isoformat(timespec="seconds"),
+            entry.update(state="ok", error=None, error_kind=None, error_count=None, last_success_at=now.isoformat(timespec="seconds"),
                          success_run_id=run_id, base=base, **outcome)
         categories[category] = entry
     return {"schema": SCHEMA, "generated_at": now.isoformat(timespec="seconds"),

@@ -44,10 +44,17 @@ export interface SupersedeEntry {
   指紋: string | null;
 }
 
+/** 失敗類型（Issue #8）：前端依此顯示白話文案，原始 error 訊息只留在 log。必須與 Python ERROR_KINDS 一致。 */
+export const ERROR_KINDS = ['cap_orphan', 'cap_total', 'network', 'unstable', 'data'] as const;
+export type ErrorKind = typeof ERROR_KINDS[number];
+
 export interface SupplementCategory {
   dataset: string;
   state: 'ok' | 'error';
   error: string | null;
+  /** 舊檔沒有這兩鍵（升級前產生的前檔），視為類型不明 */
+  error_kind?: ErrorKind | null;
+  error_count?: number | null;
   last_success_at: string | null;
   success_run_id: string | null;
   base: { last_updated: string | null; upstream_max_date: string | null } | null;
@@ -131,6 +138,12 @@ function isCategory(x: unknown, key: CategoryKey, now: number): x is SupplementC
   if (c.dataset !== CATEGORY_META[key].dataset) return false;
   if (c.state !== 'ok' && c.state !== 'error') return false;
   if ((c.state === 'ok') !== (c.error === null) || !(c.error === null || isStr(c.error))) return false;
+  // error_kind／error_count：缺鍵合法（舊檔）；與 Python category_problems 同一契約
+  const kind = c.error_kind ?? null;
+  const count = c.error_count ?? null;
+  if (c.state === 'ok' && (kind !== null || count !== null)) return false;
+  if (kind !== null && !(ERROR_KINDS as readonly unknown[]).includes(kind)) return false;
+  if (count !== null && !(Number.isInteger(count) && (count as number) >= 0)) return false;
   if (!(c.last_success_at === null || isStr(c.last_success_at))) return false;
   if (!(c.success_run_id === null || isStr(c.success_run_id))) return false;
   // base 的欄位型別必須正確：型別錯（如數字）會讓後續 parseLastUpdated 拋例外（R1）
@@ -230,20 +243,49 @@ function hasResults(cat: SupplementCategory): boolean {
     || cat.additions.length > 0 || cat.supersedes.length > 0;
 }
 
+/**
+ * 失敗類別的白話警示（Issue #8 待辦 3）：一條訊息同時交代原因、顯示哪天的資料、已幾天未更新、
+ * 下一步（自動重試或待人工確認）；「N 天未更新」併入這條，不再另列。原始訊息與 CAP_* 只留在 log。
+ */
+export function errorWarning(label: string, cat: SupplementCategory, now: number): string {
+  const age = supplementAgeDays(cat.last_success_at, now);
+  const days = age === null ? 0 : Math.floor(age);
+  // last_success_at 由 Python 以台灣時區 isoformat 產生，日期部分即台灣日期
+  const since = cat.last_success_at
+    ? `目前顯示 ${cat.last_success_at.slice(5, 10).replace('-', '/')} 的資料${days >= 1 ? `（已 ${days} 天未更新）` : ''}`
+    : '目前沒有可用的補抓資料';
+  const n = cat.error_count ?? null;
+  const count = n === null ? '多' : String(n);
+  switch (cat.error_kind) {
+    case 'cap_orphan':
+      return `「${label}」類暫停更新：食藥署網站有 ${count} 筆公告消失，也找不到對應的新版公告。`
+        + `為避免誤刪，已暫停自動更新，${since}，待人工確認。`;
+    case 'cap_total':
+      return `「${label}」類暫停更新：網站同時有 ${count} 筆公告改版，超過自動更新的安全範圍，${since}，待人工確認。`;
+    case 'network':
+      return `「${label}」類暫時無法連線食藥署網站，${since}，系統會在下次排程自動重試。`;
+    case 'unstable':
+      return `「${label}」類：食藥署網站在讀取期間有更新，無法確認資料完整，${since}，系統會在下次排程自動重試。`;
+    case 'data':
+      return `「${label}」類：網站內容格式跟預期不符，${since}，待人工確認。`;
+    default:   // 舊檔沒有 error_kind
+      return `「${label}」類補抓失敗，${since}。`;
+  }
+}
+
 function categoryWarnings(main: SupplyData, sup: SupplementData, key: CategoryKey, now: number): string[] {
   const cat = sup.categories[key];
   const label = CATEGORY_META[key].label;
   const out: string[] = [];
   if (cat.state === 'error') {
-    const since = cat.last_success_at ? `沿用 ${cat.last_success_at.slice(0, 10)} 的結果` : '沒有可用的補抓結果';
-    out.push(`「${label}」類補抓失敗（${cat.error ?? '原因不明'}），${since}。`);
+    out.push(errorWarning(label, cat, now));
   } else if (cat.success_run_id !== sup.run_id) {
     out.push(`「${label}」類補抓結果不是同一次執行產生。`);
   }
   const age = supplementAgeDays(cat.last_success_at, now);
   if (age === null) {
     if (cat.state === 'ok') out.push(`「${label}」類補抓更新時間不明。`);
-  } else if (age > SUPPLEMENT_STALE_DAYS) {
+  } else if (age > SUPPLEMENT_STALE_DAYS && cat.state === 'ok') {   // error 時已併入 errorWarning
     out.push(`「${label}」類補抓資料已 ${Math.floor(age)} 天未更新。`);
   }
   const base = baseStatus(main, cat);

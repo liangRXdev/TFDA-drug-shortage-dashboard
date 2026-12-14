@@ -801,7 +801,7 @@ def test_issue8_cap_error_logs_excluded_no_license(tmp_path, monkeypatch, capsys
     def tripping(supersedes, main_rows, category, additions=(), confirmed=None):
         if category == "s3":
             raise sup.CapError("s3：測試熔斷", {"orphans": [], "confirmed_orphans": [],
-                                               "additions": list(additions)})
+                                               "additions": list(additions)}, "cap_orphan", 0)
         return real(supersedes, main_rows, category, additions, confirmed)
 
     monkeypatch.setattr(sup, "check_cap", tripping)
@@ -1360,7 +1360,8 @@ def test_t_r4_a9_success_snapshot_has_complete_schema(tmp_path):
     main_path, _site, prev = rich_previous(tmp_path)
     assert set(prev) == {"schema", "generated_at", "run_id", "categories"}
     for category, c in prev["categories"].items():
-        assert set(c) == {"dataset", "state", "error", *CARRIED_KEYS}, category
+        assert set(c) == {"dataset", "state", "error", "error_kind", "error_count", *CARRIED_KEYS}, category
+        assert c["error_kind"] is None and c["error_count"] is None
         assert c["scanned"]["pages"] >= 1 and c["scanned"]["rows"] >= 0
         assert isinstance(c["excluded_no_license"], list)
     assert sup.output_problems(prev, NOW.date()) == []
@@ -1491,3 +1492,78 @@ def test_client_overrides_requests_default_user_agent():
     ua = sup.DsmsClient(sleep=lambda _s: None).session.headers["User-Agent"]
     assert ua == "Mozilla/5.0 (TFDA-drug-shortage-dashboard)"
     assert not ua.lower().startswith("python-requests")
+
+
+# ----------------------------------------------------------------------
+# Issue #8 待辦 3：error_kind／error_count（前端白話文案依此分類；原文只留 log）
+# ----------------------------------------------------------------------
+def kind_of(fn):
+    with pytest.raises(sup.ScrapeError) as ei:
+        fn()
+    return ei.value.kind
+
+
+@pytest.mark.parametrize("status,url", [
+    (500, LIST_OK),
+    (206, LIST_OK),
+    (200, "https://dsms.fda.gov.tw:443/?r=1484819271"),   # 跳回首頁（維護時的實測行為）
+])
+def test_kind_network_for_http_and_redirect(status, url):
+    assert kind_of(lambda: client_with(FakeResponse(status, url)).get_list("s3")) == "network"
+
+
+def test_kind_network_for_connection_error_but_data_for_non_utf8():
+    class Boom(FakeSession):
+        def get(self, url, **kw):
+            raise sup.requests.ConnectionError("RemoteDisconnected")
+    assert kind_of(lambda: sup.DsmsClient(session=Boom(None), sleep=lambda _s: None).get_list("s3")) == "network"
+    bad = FakeResponse(200, LIST_OK)
+    bad.content = b"\xff\xfe\xfa"
+    assert kind_of(lambda: client_with(bad).get_list("s3")) == "data"
+
+
+def test_kind_cap_total_carries_count():
+    supersedes = [sup_entry(lic(i)) for i in range(25)]
+    additions = [{"許可證字號": lic(i)} for i in range(25)]
+    with pytest.raises(sup.CapError) as ei:
+        sup.check_cap(supersedes, [{}] * 240, "s3", additions)
+    assert (ei.value.kind, ei.value.count) == ("cap_total", 25)
+
+
+def test_kind_cap_orphan_in_output(tmp_path):
+    code, out = revision_case(tmp_path, same_license=False)
+    s3 = out["categories"]["s3"]
+    assert (s3["error_kind"], s3["error_count"]) == ("cap_orphan", 5)
+    assert out["categories"]["s4"]["error_kind"] is None and out["categories"]["s4"]["error_count"] is None
+
+
+def test_kind_unstable_when_two_scans_differ(tmp_path):
+    code, out = run_once(tmp_path, changing_site({2, 4}), main_file(tmp_path))
+    assert {c["error_kind"] for c in out["categories"].values()} == {"unstable"}
+
+
+def test_kind_data_in_cross_fixture(tmp_path):
+    s2 = build_cross_snapshot(tmp_path)["supplement"]["categories"]["s2"]
+    assert (s2["error_kind"], s2["error_count"]) == ("data", None)
+
+
+def test_old_previous_without_kind_fields_is_still_valid(tmp_path):
+    """升級當天的前檔沒有這兩鍵：不可因此作廢（否則 s3 沿用的 12-08 結果會遺失）。"""
+    payload = build_cross_snapshot(tmp_path)["supplement"]
+    for c in payload["categories"].values():
+        del c["error_kind"], c["error_count"]
+    assert sup.output_problems(payload, date(2026, 10, 26)) == []
+
+
+@pytest.mark.parametrize("category,patch,problem", [
+    ("s4", {"error_kind": "network"}, "ok 卻帶有"),
+    ("s4", {"error_count": 3}, "ok 卻帶有"),
+    ("s2", {"error_kind": "oops"}, "error_kind 無效"),
+    ("s2", {"error_count": -1}, "error_count 無效"),
+    ("s2", {"error_count": True}, "error_count 無效"),
+    ("s2", {"error_count": 1.5}, "error_count 無效"),
+])
+def test_kind_fields_contract(tmp_path, category, patch, problem):
+    payload = build_cross_snapshot(tmp_path)["supplement"]
+    payload["categories"][category].update(patch)
+    assert any(problem in p for p in sup.output_problems(payload, date(2026, 10, 26)))
