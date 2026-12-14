@@ -26,6 +26,8 @@
         "dataset": "54504_with_alternative",
         "state": "ok",
         "error": null,
+        "error_kind": null,
+        "error_count": null,
         "last_success_at": "2026-10-26T10:00:00+08:00",
         "success_run_id": "RUN-LATER",
         "base": {
@@ -44,6 +46,8 @@
         "dataset": "54505_no_alternative",
         "state": "ok",
         "error": null,
+        "error_kind": null,
+        "error_count": null,
         "last_success_at": "2026-10-26T10:00:00+08:00",
         "success_run_id": "RUN-LATER",
         "base": {
@@ -62,6 +66,8 @@
         "dataset": "54506_resolved",
         "state": "error",
         "error": "s2：頁面標題不符（非預期頁面）",
+        "error_kind": "data",
+        "error_count": null,
         "last_success_at": "2026-10-26T09:00:00+08:00",
         "success_run_id": "RUN-EARLIER",
         "base": {

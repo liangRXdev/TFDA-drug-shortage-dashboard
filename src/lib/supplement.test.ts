@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { cleanSupplyData, type DrugRecord, type SupplyData } from './dataPipeline';
 import {
   applySupplement,
+  errorWarning,
   isSupplementData,
   isValidAnnouncementDate,
   loadSupplement,
@@ -221,7 +222,7 @@ describe('B4：橫幅狀態', () => {
 
   it('單類 error → 指名類別；沒有差異時紅色也不消失', () => {
     const r = text(mkSup({ s2: { state: 'error', error: '逾時', additions: [], supersedes: [] } }));
-    expect(r.warnings.some(w => w.includes('「已恢復」類補抓失敗（逾時）'))).toBe(true);
+    expect(r.warnings.some(w => w.includes('「已恢復」類補抓失敗，目前顯示 10/26 的資料。'))).toBe(true);
     expect(r.info).toBeNull();
   });
 
@@ -232,7 +233,8 @@ describe('B4：橫幅狀態', () => {
       s2: { base: { last_updated: '2026-10-30 00:00:00', upstream_max_date: null } },
     }));
     const all = r.warnings.join('\n');
-    expect(all).toContain('「有替代」類補抓失敗（改版）');
+    expect(all).toContain('「有替代」類補抓失敗，目前顯示 10/26 的資料。');
+    expect(all).not.toContain('改版');   // 原始訊息不上畫面
     expect(all).toContain('「無替代」類補抓資料已 4 天未更新');
     expect(all).toContain('「已恢復」類補抓資料比目前載入的主資料新（版本不一致）');
   });
@@ -426,7 +428,7 @@ describe('B8：隱藏的安全條件（D10）', () => {
     const r = applySupplement(main, mkSup({
       s4: { state: 'error', error: '壞', last_success_at: null, success_run_id: null, base: null },
     }), NOW);
-    expect(r.warnings.filter(w => w.includes('「無替代」'))).toEqual(['「無替代」類補抓失敗（壞），沒有可用的補抓結果。']);
+    expect(r.warnings.filter(w => w.includes('「無替代」'))).toEqual(['「無替代」類補抓失敗，目前沒有可用的補抓資料。']);
   });
 
   it('主檔品名結構不支援的列永不被隱藏', () => {
@@ -520,7 +522,7 @@ describe('A10 跨端：Python 實際產出的「s2 失敗、沿用非空恢復�
     expect(r.trusted).toBe(false);
     const visibleRows = cleanSupplyData(r.data).all;
     expect(visibleRows.map(x => `${x._theme}:${x.中文品名.split('\n')[0]}`)).toEqual(['amber:V藥']);
-    expect(r.warnings.some(w => w.includes('「已恢復」類補抓失敗'))).toBe(true);
+    expect(r.warnings.some(w => w.includes('「已恢復」類：網站內容格式跟預期不符'))).toBe(true);
   });
 });
 
@@ -598,5 +600,69 @@ describe('F4：依單位與數量套用（D2／D6／S7）', () => {
     expect(r.trusted).toBe(true);
     expect(ids(r.data.datasets['54504_with_alternative'])).toEqual(['O2']);
     expect(r.hidden).toBe(1);
+  });
+});
+
+describe('Issue #8 待辦 3：失敗類別的白話文案', () => {
+  const failed = (o: Partial<SupplementCategory>) => mkCat('s3', {
+    state: 'error', error: 's3：無同證號新版的 supersedes 20 筆超過熔斷上限 4（…CAP_*）',
+    last_success_at: '2026-10-20T09:10:03+08:00', ...o,
+  });
+  const main = mkMain();
+
+  it.each<[string, Partial<SupplementCategory>, string]>([
+    ['熔斷-孤兒', { error_kind: 'cap_orphan', error_count: 20 },
+      '「有替代」類暫停更新：食藥署網站有 20 筆公告消失，也找不到對應的新版公告。為避免誤刪，已暫停自動更新，'
+      + '目前顯示 10/20 的資料（已 6 天未更新），待人工確認。'],
+    ['熔斷-總量', { error_kind: 'cap_total', error_count: 25 },
+      '「有替代」類暫停更新：網站同時有 25 筆公告改版，超過自動更新的安全範圍，目前顯示 10/20 的資料（已 6 天未更新），待人工確認。'],
+    ['網路', { error_kind: 'network' },
+      '「有替代」類暫時無法連線食藥署網站，目前顯示 10/20 的資料（已 6 天未更新），系統會在下次排程自動重試。'],
+    ['掃描中變動', { error_kind: 'unstable' },
+      '「有替代」類：食藥署網站在讀取期間有更新，無法確認資料完整，目前顯示 10/20 的資料（已 6 天未更新），系統會在下次排程自動重試。'],
+    ['資料異常', { error_kind: 'data' },
+      '「有替代」類：網站內容格式跟預期不符，目前顯示 10/20 的資料（已 6 天未更新），待人工確認。'],
+    ['舊檔沒有 error_kind', {}, '「有替代」類補抓失敗，目前顯示 10/20 的資料（已 6 天未更新）。'],
+    ['熔斷但缺筆數', { error_kind: 'cap_orphan', error_count: null }, '食藥署網站有 多 筆公告消失'],
+  ])('%s', (_n, o, expected) => {
+    expect(errorWarning('有替代', failed(o), NOW)).toContain(expected);
+  });
+
+  it('未滿 1 天不寫「已 0 天未更新」；沒有成功紀錄 → 沒有可用資料', () => {
+    const fresh = failed({ error_kind: 'network', last_success_at: '2026-10-26T09:10:00+08:00' });
+    expect(errorWarning('有替代', fresh, NOW)).toBe('「有替代」類暫時無法連線食藥署網站，目前顯示 10/26 的資料，系統會在下次排程自動重試。');
+    const never = failed({ error_kind: 'network', last_success_at: null, success_run_id: null, base: null });
+    expect(errorWarning('有替代', never, NOW)).toBe('「有替代」類暫時無法連線食藥署網站，目前沒有可用的補抓資料，系統會在下次排程自動重試。');
+  });
+
+  it('失敗＋過期合併成一條：原始訊息與 CAP 不上畫面，該類只出現一次', () => {
+    const r = applySupplement(main, mkSup({ s3: failed({ error_kind: 'cap_orphan', error_count: 20 }) }), NOW);
+    const s3 = r.warnings.filter(w => w.includes('「有替代」'));
+    expect(s3).toHaveLength(1);
+    expect(s3[0]).toContain('已 6 天未更新');
+    expect(r.warnings.join('\n')).not.toMatch(/CAP_|supersedes|熔斷/);
+    expect(r.trusted).toBe(false);
+  });
+
+  it('ok 類別過期仍單獨警示（合併只限 error）', () => {
+    const r = applySupplement(main, mkSup({ s4: { last_success_at: new Date(NOW - 4 * DAY).toISOString() } }), NOW);
+    expect(r.warnings.some(w => w.includes('「無替代」類補抓資料已 4 天未更新'))).toBe(true);
+  });
+
+  const fileWith = (cats: Partial<Record<CategoryKey, Partial<SupplementCategory>>>) =>
+    (mkSup(cats) as { data: SupplementData }).data;
+
+  it.each<[string, SupplementData, boolean]>([
+    ['舊檔沒有兩鍵', fileWith({ s3: { state: 'error', error: 'x' } }), true],
+    ['error＋合法類型與筆數', fileWith({ s3: { state: 'error', error: 'x', error_kind: 'cap_orphan', error_count: 20 } }), true],
+    ['ok＋兩鍵皆 null', fileWith({ s3: { error_kind: null, error_count: null } }), true],
+    ['ok 卻帶類型', fileWith({ s3: { error_kind: 'network' } }), false],
+    ['ok 卻帶筆數', fileWith({ s3: { error_count: 3 } }), false],
+    ['未知類型', fileWith({ s3: { state: 'error', error: 'x', error_kind: 'oops' as never } }), false],
+    ['筆數為負', fileWith({ s3: { state: 'error', error: 'x', error_count: -1 } }), false],
+    ['筆數非整數', fileWith({ s3: { state: 'error', error: 'x', error_count: 1.5 } }), false],
+    ['筆數為字串', fileWith({ s3: { state: 'error', error: 'x', error_count: '3' as never } }), false],
+  ])('契約：%s', (_n, file, ok) => {
+    expect(isSupplementData(file, NOW)).toBe(ok);
   });
 });
