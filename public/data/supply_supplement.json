@@ -1,12 +1,14 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-14T11:49:08+08:00",
-  "run_id": "20261214T114908-acd79766",
+  "generated_at": "2026-12-15T10:47:12+08:00",
+  "run_id": "20261215T104712-7fecaeac",
   "categories": {
     "s3": {
       "dataset": "54504_with_alternative",
       "state": "error",
-      "error": "s3：無同證號新版的 supersedes 20 筆超過熔斷上限 4（改版或命名規則變動？確認後人工調整 CAP_*）",
+      "error": "s3：無同證號新版的 supersedes 10 筆超過熔斷上限 4（另有已確認孤兒 20 筆不計）（改版或命名規則變動？確認後人工調整 CAP_*）",
+      "error_kind": "cap_orphan",
+      "error_count": 10,
       "last_success_at": "2026-12-08T09:10:03+08:00",
       "success_run_id": "20261208T091003-98379475",
       "base": {
@@ -53,8 +55,10 @@
       "dataset": "54505_no_alternative",
       "state": "ok",
       "error": null,
-      "last_success_at": "2026-12-14T11:49:08+08:00",
-      "success_run_id": "20261214T114908-acd79766",
+      "error_kind": null,
+      "error_count": null,
+      "last_success_at": "2026-12-15T10:47:12+08:00",
+      "success_run_id": "20261215T104712-7fecaeac",
       "base": {
         "last_updated": "2026-12-11 16:41:22",
         "upstream_max_date": "2026/11/02"
@@ -71,18 +75,27 @@
       "dataset": "54506_resolved",
       "state": "ok",
       "error": null,
-      "last_success_at": "2026-12-14T11:49:08+08:00",
-      "success_run_id": "20261214T114908-acd79766",
+      "error_kind": null,
+      "error_count": null,
+      "last_success_at": "2026-12-15T10:47:12+08:00",
+      "success_run_id": "20261215T104712-7fecaeac",
       "base": {
         "last_updated": "2026-12-11 16:41:22",
         "upstream_max_date": "2026/11/02"
       },
       "scanned": {
         "pages": 32,
-        "rows": 407
+        "rows": 406
       },
       "additions": [],
-      "supersedes": [],
+      "supersedes": [
+        {
+          "品名鍵": "優耐迅肌肉/靜脈注射劑0.75公克及1.5公克",
+          "公告更新時間": "2025/12/09",
+          "許可證字號": "衛署藥輸字第020144號",
+          "指紋": null
+        }
+      ],
       "excluded_no_license": []
     }
   }
