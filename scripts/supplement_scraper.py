@@ -16,7 +16,8 @@ opendata 104／105／106 停更期間，以食藥署「西藥供應資訊」網�
 - 熔斷（D9 r6）：「孤兒」supersedes（同類 additions 沒有同證號新版者）過多視為改版或
   命名規則變動，該類 error，不自動放寬；另設總量上限防系統性解析錯誤整批替換。
   r7：人工確認過的孤兒列入 CONFIRMED_ORPHANS 不計入孤兒上限；熔斷時 log 逐筆列出明細。
-  r8：CAP_TOTAL_MIN 為總量上限的人工下限，供已確認孤兒累積超過 10% 的類別使用。
+  r8：公告超過 STALE_ORPHAN_DAYS（365 天）的孤兒視為食藥署清除舊公告，孤兒上限與總量上限
+  都不計；一年內的孤兒照舊熔斷（解析整批壞掉時一年內的列也會一起消失，仍擋得下）。
 
 為什麼不在 CI 跑：同機關的 consumer.fda.gov.tw 已證實封鎖境外 IP；dsms 的 CI 可達性
 未驗證（D3）。由本機 scripts/update_supplement.py 每日排程呼叫。
@@ -102,9 +103,9 @@ CONFIRMED_ORPHANS = {
         ("衛署藥製字第040825號", "2025/07/11"),   # 鋅康錠78毫克(葡萄酸鋅)
     }),
 }
-# D9 r8：總量上限的人工下限（類別 → 筆數）。已確認孤兒照計入總量，清單超過 10% 時需人工墊高；
-# 只能人工 commit 調整（D9「不自動放寬」）。s3：|O|＝244 時比例上限 24，已確認孤兒 30 筆＋孤兒上限 4。
-CAP_TOTAL_MIN = {"s3": 34}
+# D9 r8：公告日距執行日超過此天數的孤兒不計入兩條上限（Issue #8：食藥署分批清除舊公告；
+# 2026-12-15 撤下 30 筆中 27 筆超過一年）。一年內被撤下的仍須人工列入 CONFIRMED_ORPHANS。
+STALE_ORPHAN_DAYS = 365
 MAX_ATTEMPTS = 2             # 兩輪掃描不一致時，整次重試一次
 FUTURE_TOLERANCE_DAYS = 1      # 日期不得晚於今天＋1 天（台灣時區）
 
@@ -719,6 +720,16 @@ def split_confirmed(orphans, confirmed):
     return unknown, known
 
 
+def is_stale(entry, today):
+    """D9 r8：公告日早於 today − STALE_ORPHAN_DAYS。空證號或日期無效一律不算（保守：照計熔斷）。"""
+    if today is None or not norm(entry.get("許可證字號")):
+        return False
+    announced = strict_date(entry.get("公告更新時間"))
+    if announced is None:
+        return False
+    return (today - datetime.strptime(announced, "%Y/%m/%d").date()).days > STALE_ORPHAN_DAYS
+
+
 def cap_log_lines(category, details):
     """熔斷時逐筆明細（Issue #8 待辦 2）：只進 log，不寫輸出檔。"""
     def row(label, items, fields):
@@ -729,33 +740,47 @@ def cap_log_lines(category, details):
     sup_fields = ("品名鍵", "公告更新時間", "許可證字號")
     return (row("未確認孤兒", details.get("orphans", []), sup_fields)
             + row("已確認孤兒", details.get("confirmed_orphans", []), sup_fields)
+            + row(f"逾 {STALE_ORPHAN_DAYS} 天孤兒", details.get("stale_orphans", []), sup_fields)
             + row("網站新出現", details.get("additions", []),
                   ("_案件編號", "公告更新時間", "中文品名", "許可證字號"))
             + row("空證號排除", details.get("excluded_no_license", []),
                   ("_案件編號", "公告更新時間", "中文品名")))
 
 
-def check_cap(supersedes, main_rows, category, additions=(), confirmed=None):
-    """D9 熔斷（r7）：任一條成立 → raise CapError；不自動放寬。回傳已確認孤兒（供 log）。
+def check_cap(supersedes, main_rows, category, additions=(), confirmed=None, today=None):
+    """D9 熔斷（r8）：任一條成立 → raise CapError；不自動放寬。回傳 (已確認孤兒, 逾期孤兒)（供 log）。
 
-    - 未確認孤兒 supersedes > max(3, floor(2% × |O|))；CONFIRMED_ORPHANS 列的不計
-    - 全部 supersedes > max(上式, floor(10% × |O|), CAP_TOTAL_MIN[類別])：配對只證明「有新版」，不證明新版解析正確，
-      系統性解析錯誤會讓每列都「改版」而整批替換，以總量上限擋下（已確認孤兒照計）
+    - 未確認孤兒 supersedes > max(3, floor(2% × |O|))；CONFIRMED_ORPHANS 列的、逾期的不計
+    - 全部 supersedes > max(上式, floor(10% × |O|))：配對只證明「有新版」，不證明新版解析正確，
+      系統性解析錯誤會讓每列都「改版」而整批替換，以總量上限擋下（已確認孤兒照計，逾期孤兒不計）
+    - today 為 None 時不套用逾期豁免（只有 process_category 傳入執行日）
     """
     if confirmed is None:
         confirmed = CONFIRMED_ORPHANS.get(category, frozenset())
     cap = max(CAP_MIN, int(CAP_RATIO * len(main_rows)))
-    total_cap = max(cap, int(CAP_TOTAL_RATIO * len(main_rows)), CAP_TOTAL_MIN.get(category, 0))
-    orphans, known = split_confirmed(orphan_supersedes(supersedes, additions), confirmed)
-    details = {"orphans": orphans, "confirmed_orphans": known, "additions": list(additions)}
-    note = f"（另有已確認孤兒 {len(known)} 筆不計）" if known else ""
+    total_cap = max(cap, int(CAP_TOTAL_RATIO * len(main_rows)))
+    all_orphans = orphan_supersedes(supersedes, additions)
+    unconfirmed, known = split_confirmed(all_orphans, confirmed)
+    orphans = [o for o in unconfirmed if not is_stale(o, today)]
+    stale = [o for o in unconfirmed if is_stale(o, today)]
+    n_stale_all = sum(is_stale(o, today) for o in all_orphans)  # 已確認且逾期者也不計總量
+    counted = len(supersedes) - n_stale_all
+    details = {"orphans": orphans, "confirmed_orphans": known, "stale_orphans": stale,
+               "additions": list(additions)}
+    notes = []
+    if known:
+        notes.append(f"已確認孤兒 {len(known)} 筆")
+    if stale:
+        notes.append(f"逾 {STALE_ORPHAN_DAYS} 天孤兒 {len(stale)} 筆")
+    note = f"（另有{'、'.join(notes)}不計）" if notes else ""
     if len(orphans) > cap:
         raise CapError(f"{category}：無同證號新版的 supersedes {len(orphans)} 筆超過熔斷上限 {cap}{note}"
                        "（改版或命名規則變動？確認後人工調整 CAP_*）", details, "cap_orphan", len(orphans))
-    if len(supersedes) > total_cap:
-        raise CapError(f"{category}：supersedes 共 {len(supersedes)} 筆超過熔斷總量上限 {total_cap}"
-                       "（大量修訂或解析錯誤？確認後人工調整 CAP_*）", details, "cap_total", len(supersedes))
-    return known
+    if counted > total_cap:
+        stale_note = f"（另有逾 {STALE_ORPHAN_DAYS} 天孤兒 {n_stale_all} 筆不計）" if n_stale_all else ""
+        raise CapError(f"{category}：supersedes 共 {counted} 筆超過熔斷總量上限 {total_cap}{stale_note}"
+                       "（大量修訂或解析錯誤？確認後人工調整 CAP_*）", details, "cap_total", counted)
+    return known, stale
 
 
 def process_category(client, category, pages, main, today):
@@ -792,10 +817,14 @@ def process_category(client, category, pages, main, today):
         added = [r for r in (fetch(row, hidden) for row, hidden in added_rows) if r is not None]
     supersedes = [supersede_entry(r, category) for r in removed]
     try:
-        known = check_cap(supersedes, main_rows, category, added)
+        known, stale = check_cap(supersedes, main_rows, category, added, today=today)
     except CapError as exc:
         exc.details["excluded_no_license"] = excluded
         raise
+    if stale:
+        print(f"ℹ️ {category}：逾 {STALE_ORPHAN_DAYS} 天孤兒 {len(stale)} 筆不計入熔斷（視為清除舊公告）")
+        for o in stale:
+            print("     - " + "｜".join(str(o.get(f) or "") for f in ("品名鍵", "公告更新時間", "許可證字號")))
     confirmed = CONFIRMED_ORPHANS.get(category, frozenset())
     if confirmed:
         used = {orphan_key(o) for o in known}

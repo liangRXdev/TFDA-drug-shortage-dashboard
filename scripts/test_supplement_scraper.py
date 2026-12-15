@@ -9,7 +9,7 @@ import os
 import sys
 import json
 import random
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
 
 import pytest
 
@@ -23,20 +23,6 @@ NOW = datetime(2026, 10, 26, 9, 10, 0, tzinfo=sup.TAIPEI_TZ)
 
 with open(os.path.join(HERE, "fixtures", "supplement_cases.json"), encoding="utf-8") as _f:
     SHARED = json.load(_f)
-
-
-PROD_CAP_TOTAL_MIN = dict(sup.CAP_TOTAL_MIN)
-
-
-@pytest.fixture(autouse=True)
-def _no_total_cap_floor(monkeypatch):
-    """D9 r8 的人工下限只針對正式環境 s3；其餘測試驗比例公式，預設清空。"""
-    monkeypatch.setattr(sup, "CAP_TOTAL_MIN", {})
-
-
-@pytest.fixture
-def prod_cap_floor(monkeypatch):
-    monkeypatch.setattr(sup, "CAP_TOTAL_MIN", PROD_CAP_TOTAL_MIN)
 
 
 def read_fixture(name):
@@ -743,7 +729,7 @@ def test_d9r7_confirmed_orphans_not_counted():
     """Issue #8 實況：|O|＝244（cap 4、總量 24），20 筆孤兒全部已確認 → 放行。"""
     supersedes = [dated_entry(lic(i), "2024/01/01") for i in range(20)]
     confirmed = {(lic(i), "2024/01/01") for i in range(20)}
-    known = sup.check_cap(supersedes, [{}] * 244, "s3", (), confirmed)
+    known, _ = sup.check_cap(supersedes, [{}] * 244, "s3", (), confirmed)
     assert len(known) == 20
 
 
@@ -784,30 +770,100 @@ def test_d9r7_confirmed_list_is_well_formed():
     assert len(sup.CONFIRMED_ORPHANS["s3"]) == 30
 
 
-def test_d9r8_production_s3_issue8_second_batch_passes(prod_cap_floor):
-    """2026-12-15 實況：|O|＝244，30 筆孤兒全為正式清單內 → 孤兒 0、總量 30 ≤ 34 放行。"""
-    supersedes = [dated_entry(l, d) for l, d in sup.CONFIRMED_ORPHANS["s3"]]
-    known = sup.check_cap(supersedes, [{}] * 244, "s3")
-    assert len(known) == 30
+# D9 r8：公告超過 STALE_ORPHAN_DAYS 的孤兒不計入兩條上限
+DEC15 = date(2026, 12, 15)
 
 
-@pytest.mark.parametrize("n,ok", [(34, True), (35, False)])
-def test_d9r8_total_floor_boundary(prod_cap_floor, n, ok):
-    supersedes = [dated_entry(lic(i), "2024/01/01") for i in range(n)]
-    confirmed = {(lic(i), "2024/01/01") for i in range(n)}  # 孤兒 0，只驗總量
-    if ok:
-        sup.check_cap(supersedes, [{}] * 244, "s3", (), confirmed)
-    else:
-        with pytest.raises(sup.CapError, match="總量上限 34"):
-            sup.check_cap(supersedes, [{}] * 244, "s3", (), confirmed)
+@pytest.mark.parametrize("d,stale", [
+    ("2025/12/15", False),   # 恰 365 天：不算逾期
+    ("2025/12/14", True),    # 366 天
+    ("2026/12/15", False),
+    ("2025/02/29", False),   # 無效日期：保守照計
+])
+def test_d9r8_stale_boundary(d, stale):
+    assert sup.is_stale(dated_entry(lic(1), d), DEC15) is stale
 
 
-def test_d9r8_floor_is_per_category(prod_cap_floor):
-    """s2 沒有人工下限，仍走 floor(10% × |O|)＝24。"""
-    supersedes = [dated_entry(lic(i), "2024/01/01") for i in range(25)]
-    confirmed = {(lic(i), "2024/01/01") for i in range(25)}
+def test_d9r8_stale_needs_license_and_today():
+    assert sup.is_stale(dated_entry("", "2020/01/01"), DEC15) is False
+    assert sup.is_stale(dated_entry(None, "2020/01/01"), DEC15) is False
+    assert sup.is_stale(dated_entry(lic(1), "2020/01/01"), None) is False
+
+
+def issue8_dec15_supersedes():
+    """2026-12-15 實況：網站撤下的 30 筆（證號＋日期取自正式清單）。"""
+    return [dated_entry(l, d) for l, d in sorted(sup.CONFIRMED_ORPHANS["s3"])]
+
+
+def test_d9r8_issue8_dec15_passes_without_confirmed_list():
+    """不靠人工清單：30 筆中 27 筆逾一年 → 孤兒 3 ≤ 4、總量 3 ≤ 24。"""
+    known, stale = sup.check_cap(issue8_dec15_supersedes(), [{}] * 244, "s3", (), frozenset(), DEC15)
+    assert (len(known), len(stale)) == (0, 27)
+
+
+def test_d9r8_issue8_dec15_passes_with_confirmed_list():
+    """已確認且逾期者不計總量：已確認 30 筆中逾期 27 → 總量 3。"""
+    known, stale = sup.check_cap(issue8_dec15_supersedes(), [{}] * 244, "s3", today=DEC15)
+    assert (len(known), len(stale)) == (30, 0)
+
+
+def test_d9r8_without_today_no_exemption():
+    """today 未傳 → 不豁免；30 筆全未確認即熔斷（確保 process_category 必須傳 today）。"""
+    with pytest.raises(sup.CapError, match="無同證號新版.*30 筆"):
+        sup.check_cap(issue8_dec15_supersedes(), [{}] * 244, "s3", (), frozenset())
+
+
+def test_d9r8_recent_orphans_still_trip():
+    old = [dated_entry(lic(i), "2023/01/01") for i in range(50)]
+    recent = [dated_entry(lic(100 + i), "2026/06/01") for i in range(5)]
+    with pytest.raises(sup.CapError, match="5 筆超過熔斷上限 4.*逾 365 天孤兒 50 筆") as ei:
+        sup.check_cap(old + recent, [{}] * 244, "s3", (), frozenset(), DEC15)
+    assert len(ei.value.details["orphans"]) == 5
+    assert len(ei.value.details["stale_orphans"]) == 50
+
+
+def test_d9r8_systematic_loss_still_trips():
+    """解析壞掉、主檔 244 列全數「消失」：一年內的列一起消失 → 熔斷。"""
+    days = [DEC15 - timedelta(days=10 * i) for i in range(244)]
+    everything = [dated_entry(lic(i), d.strftime("%Y/%m/%d")) for i, d in enumerate(days)]
+    with pytest.raises(sup.CapError, match="無同證號新版"):
+        sup.check_cap(everything, [{}] * 244, "s3", (), frozenset(), DEC15)
+
+
+def test_d9r8_paired_old_revisions_still_count_in_total():
+    """逾期豁免只適用孤兒；有同證號新版的舊列照計總量。"""
+    supersedes = [dated_entry(lic(i), "2023/01/01") for i in range(25)]
+    additions = [{"許可證字號": lic(i)} for i in range(25)]
     with pytest.raises(sup.CapError, match="總量上限 24"):
-        sup.check_cap(supersedes, [{}] * 244, "s2", (), confirmed)
+        sup.check_cap(supersedes, [{}] * 244, "s3", additions, frozenset(), DEC15)
+
+
+def test_d9r8_total_excludes_stale_orphans():
+    """20 筆配對修訂＋30 筆逾期孤兒：計入總量 20 ≤ 24 放行；逾期改為一年內則孤兒熔斷。"""
+    paired = [dated_entry(lic(i), "2026/10/01") for i in range(20)]
+    additions = [{"許可證字號": lic(i)} for i in range(20)]
+    old = [dated_entry(lic(100 + i), "2023/01/01") for i in range(30)]
+    sup.check_cap(paired + old, [{}] * 244, "s3", additions, frozenset(), DEC15)
+    old_paired = [dated_entry(lic(100 + i), "2023/01/01") for i in range(5)]
+    with pytest.raises(sup.CapError, match="supersedes 共 25 筆超過熔斷總量上限 24（另有逾 365 天孤兒 30 筆不計）"):
+        sup.check_cap(paired + old_paired + old, [{}] * 244, "s3",
+                      additions + [{"許可證字號": lic(100 + i)} for i in range(5)], frozenset(), DEC15)
+
+
+def test_d9r8_flow_stale_orphans_pass(tmp_path, monkeypatch, capsys):
+    """端到端：主檔有 10 筆兩年前的公告、網站已撤下 → s3 ok（驗 process_category 有傳 today）。"""
+    monkeypatch.setitem(sup.CONFIRMED_ORPHANS, "s3", frozenset())
+    background = drugs_n(45)
+    main_rows = [opendata_row(str(i), d["date"], d["zh"]) for i, d in enumerate(background)]
+    main_rows += [opendata_row(f"o{i}", "2024/06/01", f"舊公告{i}", license_no=lic(i)) for i in range(10)]
+    main_path = main_file(tmp_path, {"54504_with_alternative": main_rows})
+    code, out = run_once(tmp_path, FakeSite({"s3": background, "s4": [], "s2": []}), main_path)
+    s3 = out["categories"]["s3"]
+    assert s3["state"] == "ok", s3.get("error")
+    assert len(s3["supersedes"]) == 10
+    log = capsys.readouterr().out
+    assert "逾 365 天孤兒 10 筆不計入熔斷" in log
+    assert f"舊公告0｜2024/06/01｜{lic(0)}" in log
 
 
 def test_d9r7_flow_confirmed_orphans_pass(tmp_path, monkeypatch, capsys):
@@ -838,11 +894,11 @@ def test_issue8_cap_error_logs_each_item(tmp_path, capsys):
 def test_issue8_cap_error_logs_excluded_no_license(tmp_path, monkeypatch, capsys):
     real = sup.check_cap
 
-    def tripping(supersedes, main_rows, category, additions=(), confirmed=None):
+    def tripping(supersedes, main_rows, category, additions=(), confirmed=None, today=None):
         if category == "s3":
             raise sup.CapError("s3：測試熔斷", {"orphans": [], "confirmed_orphans": [],
                                                "additions": list(additions)}, "cap_orphan", 0)
-        return real(supersedes, main_rows, category, additions, confirmed)
+        return real(supersedes, main_rows, category, additions, confirmed, today)
 
     monkeypatch.setattr(sup, "check_cap", tripping)
     site = {"s3": [drug("1091713", "2025/07/22", "雙硫代丁二酸注射劑", license_no="")], "s4": [], "s2": []}
