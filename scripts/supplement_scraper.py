@@ -16,6 +16,7 @@ opendata 104／105／106 停更期間，以食藥署「西藥供應資訊」網�
 - 熔斷（D9 r6）：「孤兒」supersedes（同類 additions 沒有同證號新版者）過多視為改版或
   命名規則變動，該類 error，不自動放寬；另設總量上限防系統性解析錯誤整批替換。
   r7：人工確認過的孤兒列入 CONFIRMED_ORPHANS 不計入孤兒上限；熔斷時 log 逐筆列出明細。
+  r8：CAP_TOTAL_MIN 為總量上限的人工下限，供已確認孤兒累積超過 10% 的類別使用。
 
 為什麼不在 CI 跑：同機關的 consumer.fda.gov.tw 已證實封鎖境外 IP；dsms 的 CI 可達性
 未驗證（D3）。由本機 scripts/update_supplement.py 每日排程呼叫。
@@ -87,8 +88,23 @@ CONFIRMED_ORPHANS = {
         ("衛署藥輸字第017283號", "2023/02/25"),   # 滿克特300毫克腸溶膜衣錠
         ("衛署藥製字第033223號", "2023/02/04"),   # 微量元素注射液
         ("衛署藥輸字第021032號", "2022/12/21"),   # 樂拿舒注射劑10,000K.U.
+        # 2026-12-15 Issue #8 第二批：網站 s3 由 248 筆減為 218 筆（少 30＝上批 20＋本批 10），
+        # 重掃 s2／s3／s4 皆無這 10 個品名
+        ("衛署藥輸字第020249號", "2024/09/13"),   # 麗歐迅外用凝膠1%
+        ("衛署藥輸字第022251號", "2024/08/14"),   # 岱比博〝爾速可愈〞注射液
+        ("衛署藥製字第022084號", "2024/06/28"),   # 得咳寧錠〝皇佳〞
+        ("衛署藥製字第003291號", "2023/08/30"),   # "優生"平躁錠
+        ("衛署藥製字第029594號", "2023/08/09"),   # "優生"止咳錠100公絲(檸檬酸歐咳拉命)
+        ("衛署藥輸字第022193號", "2023/08/02"),   # 帕定平錠劑10毫克
+        ("衛署藥輸字第R00071號", "2023/03/16"),   # 檸檬酸錠(GA-67)注射劑
+        ("衛署藥輸字第022124號", "2022/05/03"),   # 恩久平膜衣錠10毫克
+        ("衛署藥製字第046560號", "2020/11/25"),   # 悠思坦400公絲膜衣錠
+        ("衛署藥製字第040825號", "2025/07/11"),   # 鋅康錠78毫克(葡萄酸鋅)
     }),
 }
+# D9 r8：總量上限的人工下限（類別 → 筆數）。已確認孤兒照計入總量，清單超過 10% 時需人工墊高；
+# 只能人工 commit 調整（D9「不自動放寬」）。s3：|O|＝244 時比例上限 24，已確認孤兒 30 筆＋孤兒上限 4。
+CAP_TOTAL_MIN = {"s3": 34}
 MAX_ATTEMPTS = 2             # 兩輪掃描不一致時，整次重試一次
 FUTURE_TOLERANCE_DAYS = 1      # 日期不得晚於今天＋1 天（台灣時區）
 
@@ -723,13 +739,13 @@ def check_cap(supersedes, main_rows, category, additions=(), confirmed=None):
     """D9 熔斷（r7）：任一條成立 → raise CapError；不自動放寬。回傳已確認孤兒（供 log）。
 
     - 未確認孤兒 supersedes > max(3, floor(2% × |O|))；CONFIRMED_ORPHANS 列的不計
-    - 全部 supersedes > max(上式, floor(10% × |O|))：配對只證明「有新版」，不證明新版解析正確，
+    - 全部 supersedes > max(上式, floor(10% × |O|), CAP_TOTAL_MIN[類別])：配對只證明「有新版」，不證明新版解析正確，
       系統性解析錯誤會讓每列都「改版」而整批替換，以總量上限擋下（已確認孤兒照計）
     """
     if confirmed is None:
         confirmed = CONFIRMED_ORPHANS.get(category, frozenset())
     cap = max(CAP_MIN, int(CAP_RATIO * len(main_rows)))
-    total_cap = max(cap, int(CAP_TOTAL_RATIO * len(main_rows)))
+    total_cap = max(cap, int(CAP_TOTAL_RATIO * len(main_rows)), CAP_TOTAL_MIN.get(category, 0))
     orphans, known = split_confirmed(orphan_supersedes(supersedes, additions), confirmed)
     details = {"orphans": orphans, "confirmed_orphans": known, "additions": list(additions)}
     note = f"（另有已確認孤兒 {len(known)} 筆不計）" if known else ""

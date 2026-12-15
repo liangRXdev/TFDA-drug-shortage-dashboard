@@ -25,6 +25,20 @@ with open(os.path.join(HERE, "fixtures", "supplement_cases.json"), encoding="utf
     SHARED = json.load(_f)
 
 
+PROD_CAP_TOTAL_MIN = dict(sup.CAP_TOTAL_MIN)
+
+
+@pytest.fixture(autouse=True)
+def _no_total_cap_floor(monkeypatch):
+    """D9 r8 的人工下限只針對正式環境 s3；其餘測試驗比例公式，預設清空。"""
+    monkeypatch.setattr(sup, "CAP_TOTAL_MIN", {})
+
+
+@pytest.fixture
+def prod_cap_floor(monkeypatch):
+    monkeypatch.setattr(sup, "CAP_TOTAL_MIN", PROD_CAP_TOTAL_MIN)
+
+
 def read_fixture(name):
     with open(os.path.join(FIXTURES, name), encoding="utf-8") as f:
         return f.read()
@@ -767,7 +781,33 @@ def test_d9r7_confirmed_list_is_well_formed():
         for lic_no, d in keys:
             assert sup.LICENSE_PATTERN.match(lic_no), lic_no
             assert sup.strict_date(d) is not None, d
-    assert len(sup.CONFIRMED_ORPHANS["s3"]) == 20
+    assert len(sup.CONFIRMED_ORPHANS["s3"]) == 30
+
+
+def test_d9r8_production_s3_issue8_second_batch_passes(prod_cap_floor):
+    """2026-12-15 實況：|O|＝244，30 筆孤兒全為正式清單內 → 孤兒 0、總量 30 ≤ 34 放行。"""
+    supersedes = [dated_entry(l, d) for l, d in sup.CONFIRMED_ORPHANS["s3"]]
+    known = sup.check_cap(supersedes, [{}] * 244, "s3")
+    assert len(known) == 30
+
+
+@pytest.mark.parametrize("n,ok", [(34, True), (35, False)])
+def test_d9r8_total_floor_boundary(prod_cap_floor, n, ok):
+    supersedes = [dated_entry(lic(i), "2024/01/01") for i in range(n)]
+    confirmed = {(lic(i), "2024/01/01") for i in range(n)}  # 孤兒 0，只驗總量
+    if ok:
+        sup.check_cap(supersedes, [{}] * 244, "s3", (), confirmed)
+    else:
+        with pytest.raises(sup.CapError, match="總量上限 34"):
+            sup.check_cap(supersedes, [{}] * 244, "s3", (), confirmed)
+
+
+def test_d9r8_floor_is_per_category(prod_cap_floor):
+    """s2 沒有人工下限，仍走 floor(10% × |O|)＝24。"""
+    supersedes = [dated_entry(lic(i), "2024/01/01") for i in range(25)]
+    confirmed = {(lic(i), "2024/01/01") for i in range(25)}
+    with pytest.raises(sup.CapError, match="總量上限 24"):
+        sup.check_cap(supersedes, [{}] * 244, "s2", (), confirmed)
 
 
 def test_d9r7_flow_confirmed_orphans_pass(tmp_path, monkeypatch, capsys):
