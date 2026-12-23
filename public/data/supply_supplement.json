@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-22T11:41:37+08:00",
-  "run_id": "20261222T114137-5d6b7099",
+  "generated_at": "2026-12-23T09:10:03+08:00",
+  "run_id": "20261223T091003-cd419608",
   "categories": {
     "s3": {
       "dataset": "54504_with_alternative",
@@ -9,8 +9,8 @@
       "error": null,
       "error_kind": null,
       "error_count": null,
-      "last_success_at": "2026-12-22T11:41:37+08:00",
-      "success_run_id": "20261222T114137-5d6b7099",
+      "last_success_at": "2026-12-23T09:10:03+08:00",
+      "success_run_id": "20261223T091003-cd419608",
       "base": {
         "last_updated": "2026-12-18 05:33:04",
         "upstream_max_date": "2026/11/02"
@@ -163,8 +163,8 @@
       "error": null,
       "error_kind": null,
       "error_count": null,
-      "last_success_at": "2026-12-22T11:41:37+08:00",
-      "success_run_id": "20261222T114137-5d6b7099",
+      "last_success_at": "2026-12-23T09:10:03+08:00",
+      "success_run_id": "20261223T091003-cd419608",
       "base": {
         "last_updated": "2026-12-18 05:33:04",
         "upstream_max_date": "2026/11/02"
@@ -183,8 +183,8 @@
       "error": null,
       "error_kind": null,
       "error_count": null,
-      "last_success_at": "2026-12-22T11:41:37+08:00",
-      "success_run_id": "20261222T114137-5d6b7099",
+      "last_success_at": "2026-12-23T09:10:03+08:00",
+      "success_run_id": "20261223T091003-cd419608",
       "base": {
         "last_updated": "2026-12-18 05:33:04",
         "upstream_max_date": "2026/11/02"
