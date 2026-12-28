@@ -1,4 +1,4 @@
-# 註冊 dsms 補抓的每日排程（增量 S，plan-supplement.md D11）。只需執行一次。
+﻿# 註冊 dsms 補抓的每日排程（增量 S，plan-supplement.md D11）。只需執行一次。
 #
 # 前置（只需一次）：在 repo 根目錄建立 venv 並安裝 requests（鎖定版本，與 README 手動執行指令一致）
 #     uv venv
@@ -12,14 +12,20 @@
 # - -ExecutionTimeLimit 20 分鐘：正常約 3～5 分鐘（兩輪列表＋s3/s4 全部詳情），
 #   含一次重試約 10 分鐘；卡住不該拖到預設的 72 小時。
 # - 09:10：接在 recall-dashboard 的 09:00 之後，避免兩支同時對同一機關網站送請求。
+# - -AtLogOn ＋延遲 10 分鐘：-StartWhenAvailable 不可靠，2026-12-25 與 12-28 兩次登入後
+#   都沒補跑，資料停更 4 天。recall-dashboard 是登入後 5 分鐘，同樣要錯開。
 #
-# 註冊後務必核對，別信預設：
+# 註冊後務必核對，別信預設（Triggers 應有每日＋登入兩個）：
 #     (Get-ScheduledTask -TaskName 'TFDA-shortage-supplement').Settings
+#     (Get-ScheduledTask -TaskName 'TFDA-shortage-supplement').Triggers
 
 $repo = Split-Path -Parent $PSScriptRoot
 $a = New-ScheduledTaskAction -Execute "$repo\.venv\Scripts\pythonw.exe" `
        -Argument 'scripts\update_supplement.py' -WorkingDirectory $repo
-$t = New-ScheduledTaskTrigger -Daily -At 09:10
+$daily = New-ScheduledTaskTrigger -Daily -At 09:10
+$logon = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+$logon.Delay = 'PT10M'
+$t = @($daily, $logon)
 $s = New-ScheduledTaskSettingsSet -StartWhenAvailable -RunOnlyIfNetworkAvailable `
        -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
        -MultipleInstances IgnoreNew `
