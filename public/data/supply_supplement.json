@@ -1,25 +1,34 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-29T08:21:04+08:00",
-  "run_id": "20261229T082104-ab026526",
+  "generated_at": "2026-12-29T09:10:03+08:00",
+  "run_id": "20261229T091003-5df35e78",
   "categories": {
     "s3": {
       "dataset": "54504_with_alternative",
-      "state": "error",
-      "error": "s3：請求失敗（HTTPSConnectionPool(host='dsms.fda.gov.tw', port=443): Max retries exceeded with url: /DrugList.aspx?s=3 (Caused by NameResolutionError(\"HTTPSConnection(host='dsms.fda.gov.tw', port=443): Failed to resolve 'dsms.fda.gov.tw' ([Errno 11001] getaddrinfo failed)\"))）",
-      "error_kind": "network",
+      "state": "ok",
+      "error": null,
+      "error_kind": null,
       "error_count": null,
-      "last_success_at": "2026-12-28T14:11:45+08:00",
-      "success_run_id": "20261228T141145-5432e9ca",
+      "last_success_at": "2026-12-29T09:10:03+08:00",
+      "success_run_id": "20261229T091003-5df35e78",
       "base": {
         "last_updated": "2026-12-25 06:15:11",
         "upstream_max_date": "2026/11/02"
       },
       "scanned": {
-        "pages": 17,
-        "rows": 210
+        "pages": 16,
+        "rows": 208
       },
       "additions": [
+        {
+          "編號": "dsms-1150574",
+          "公告更新時間": "2026/10/17",
+          "中文品名": "祿斯得停注射劑\nLEUSTATIN® INJECTION",
+          "許可證字號": "衛署藥輸字第021992號",
+          "供應狀態": "1.裕利股份有限公司表示，因生產問題，無法預估恢復正常供應時程。\r\n2.Cladribine 注射劑型之專案輸入藥品，為裕利股份有限公司之「LEUSTATINE 1mg/ml, solution for infusion」及新熠有限公司之「BIODRIBIN(Cladribine 1mg/mL, solutionfor infusion,10 mL)」，詳如首頁>專案輸入/製造專區>已徵求到供應廠商之藥品，連結如下：http://dsms.fda.gov.tw/News.aspx?No=PbZf%2f8E2N%2bCS1KWKxGbphQ%3d%3d&s=3&r=1998505296、\r\nhttp://dsms.fda.gov.tw/News.aspx?No=LTkZdFTq0glsP%2fhKDPL2bQ%3d%3d&s=3&r=567308147",
+          "_來源": "dsms",
+          "_案件編號": "1150574"
+        },
         {
           "編號": "dsms-1134342",
           "公告更新時間": "2026/08/06",
@@ -31,6 +40,12 @@
         }
       ],
       "supersedes": [
+        {
+          "品名鍵": "祿斯得停注射劑",
+          "公告更新時間": "2026/10/17",
+          "許可證字號": "衛署藥輸字第021992號",
+          "指紋": "1.裕利股份有限公司表示,因生產問題,無法預估恢復正常供應時程。2.Cladribine注射劑型之專案輸入藥品,為裕利股份有限公司之「LEUSTATINE1mg/ml,solutionforinfusion」,詳如首頁>專案輸入/製造專區>已徵求到供應廠商之藥品,連結如下:http://dsms.fda.gov.tw/News.aspx?No=PbZf%2f8E2N%2bCS1KWKxGbphQ%3d%3d&s=3&r=1998505296"
+        },
         {
           "品名鍵": "哲思膠囊60毫克",
           "公告更新時間": "2026/03/13",
@@ -56,10 +71,22 @@
           "指紋": "1.昶洋貿易股份有限公司表示,本品項因藥證相關問題導致藥品短缺。2.已核准可與Technetium(99mTc)結合之HumanalbuminasmacroaggregatesKit之專案進口藥品,為昶洋貿易股份有限公司之Pulmocis2mgkitforradiopharmaceuticalpreparation,詳如首頁>專案輸入/製造專區>已徵求到供應廠商之藥品,連結如下:http://dsms.fda.gov.tw/News.aspx?No=0aQu2gHV7xtfQz4sExpq6w%3d%3d&s=3&r=1897830059"
         },
         {
+          "品名鍵": "漸得明眼藥膏3毫克/公克(硫酸紫菌素)",
+          "公告更新時間": "2024/11/26",
+          "許可證字號": "衛署藥製字第047124號",
+          "指紋": "1.健喬信元醫藥生技股份有限公司表示,因生產問題目前控貨中,無法預計恢復正常供應時程。2.經醫師評估,建議以同成分同含量同劑型之藥品替代,如:◎抗耐黴素眼藥膏GENTAMICINOPHTHALMICOINTMENT\"OASIS\"(衛署藥製字第011838號)(訂購請洽綠洲化學工業有限公司)"
+        },
+        {
           "品名鍵": "\"優良\"磷酸鉀注射液",
           "公告更新時間": "2024/01/05",
           "許可證字號": "衛署藥製字第021343號",
           "指紋": "1.優良化學製藥股份有限公司表示,本品項因原料相關問題導致藥品短缺,無法確認恢復供應時程。2.建議由醫師評估後,以其他含磷酸根離子之藥品替代,如:◎已核准「PotassiumPhosphate注射劑型」之專案製造藥品,為優良化學製藥股份有限公司申請,並由濟生醫藥生技股份有限公司製造之「\"優良\"磷酸鉀注射液」,於112年12月14日可開始供應,詳如首頁>專案輸入/製造專區>已徵求到供應廠商之藥品,連結如下:http://dsms.fda.gov.tw/News.aspx?No=ie8%2b2bDD%2baO7ixNGn%2fyCaw%3d%3d&s=3&r=11439624243.短缺品項建議優先使用於無法以其他成分藥品替代之族群。"
+        },
+        {
+          "品名鍵": "德可信膠囊(力克沙西林)",
+          "公告更新時間": "2023/12/28",
+          "許可證字號": "衛署藥製字第021213號",
+          "指紋": "1.健喬信元醫藥生技股份有限公司表示,因原料問題造成短缺,無法預計正常恢復供應時程。2.短缺期間建議由醫師根據病人臨床症狀、藥物敏感性試驗報告結果等,選擇其他成分合適的抗生素,並重新衛教病人及密切監測療效與副作用,如:Cephradine、Clindamycin、Tetracycline成分之口服劑型藥品。3.短缺品項建議優先使用於無法以其他藥品替代之族群。"
         },
         {
           "品名鍵": "\"強生\"福鐵益膠囊150毫克",
@@ -109,8 +136,8 @@
       "error": null,
       "error_kind": null,
       "error_count": null,
-      "last_success_at": "2026-12-29T08:21:04+08:00",
-      "success_run_id": "20261229T082104-ab026526",
+      "last_success_at": "2026-12-29T09:10:03+08:00",
+      "success_run_id": "20261229T091003-5df35e78",
       "base": {
         "last_updated": "2026-12-25 06:15:11",
         "upstream_max_date": "2026/11/02"
@@ -129,8 +156,8 @@
       "error": null,
       "error_kind": null,
       "error_count": null,
-      "last_success_at": "2026-12-29T08:21:04+08:00",
-      "success_run_id": "20261229T082104-ab026526",
+      "last_success_at": "2026-12-29T09:10:03+08:00",
+      "success_run_id": "20261229T091003-5df35e78",
       "base": {
         "last_updated": "2026-12-25 06:15:11",
         "upstream_max_date": "2026/11/02"
