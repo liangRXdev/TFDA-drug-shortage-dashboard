@@ -1,13 +1,13 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-28T14:11:45+08:00",
-  "run_id": "20261228T141145-5432e9ca",
+  "generated_at": "2026-12-29T08:21:04+08:00",
+  "run_id": "20261229T082104-ab026526",
   "categories": {
     "s3": {
       "dataset": "54504_with_alternative",
-      "state": "ok",
-      "error": null,
-      "error_kind": null,
+      "state": "error",
+      "error": "s3：請求失敗（HTTPSConnectionPool(host='dsms.fda.gov.tw', port=443): Max retries exceeded with url: /DrugList.aspx?s=3 (Caused by NameResolutionError(\"HTTPSConnection(host='dsms.fda.gov.tw', port=443): Failed to resolve 'dsms.fda.gov.tw' ([Errno 11001] getaddrinfo failed)\"))）",
+      "error_kind": "network",
       "error_count": null,
       "last_success_at": "2026-12-28T14:11:45+08:00",
       "success_run_id": "20261228T141145-5432e9ca",
@@ -109,8 +109,8 @@
       "error": null,
       "error_kind": null,
       "error_count": null,
-      "last_success_at": "2026-12-28T14:11:45+08:00",
-      "success_run_id": "20261228T141145-5432e9ca",
+      "last_success_at": "2026-12-29T08:21:04+08:00",
+      "success_run_id": "20261229T082104-ab026526",
       "base": {
         "last_updated": "2026-12-25 06:15:11",
         "upstream_max_date": "2026/11/02"
@@ -129,8 +129,8 @@
       "error": null,
       "error_kind": null,
       "error_count": null,
-      "last_success_at": "2026-12-28T14:11:45+08:00",
-      "success_run_id": "20261228T141145-5432e9ca",
+      "last_success_at": "2026-12-29T08:21:04+08:00",
+      "success_run_id": "20261229T082104-ab026526",
       "base": {
         "last_updated": "2026-12-25 06:15:11",
         "upstream_max_date": "2026/11/02"
