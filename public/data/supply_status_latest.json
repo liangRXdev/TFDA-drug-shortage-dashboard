@@ -1,8 +1,8 @@
 {
-  "last_updated": "2026-12-25 06:15:11",
+  "last_updated": "2026-12-30 09:49:33",
   "upstream_max_date": "2026/11/02",
-  "frozen_runs": 6,
-  "last_observed_period": "2026-W52",
+  "frozen_runs": 7,
+  "last_observed_period": "2026-W53",
   "datasets": {
     "54504_with_alternative": [
       {
