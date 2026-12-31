@@ -84,7 +84,7 @@ uv run --with requests python scripts/fetch_fda_data.py
 
 # 公告頁補抓（需台灣網路）：同步遠端 → 抓取 → 有變動就 commit/push
 uv run --with requests==2.34.2 python scripts/update_supplement.py
-# 每日排程註冊（只需一次，先 uv venv && uv pip install requests==2.34.2）
+# 每日排程註冊（只需一次；先照該腳本開頭的「前置」建 venv 並替換 pythonw.exe，否則每次觸發都會閃黑窗）
 powershell -File scripts/register_supplement_task.ps1
 ```
 

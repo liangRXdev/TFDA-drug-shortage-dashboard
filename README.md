@@ -84,7 +84,8 @@ uv run --with requests python scripts/fetch_fda_data.py
 
 # Supplement scraping (needs a Taiwan network): sync remote → scrape → commit/push if changed
 uv run --with requests==2.34.2 python scripts/update_supplement.py
-# Register the daily task (once; run `uv venv && uv pip install requests==2.34.2` first)
+# Register the daily task (once; first set up the venv as described at the top of the script,
+# including the pythonw.exe replacement, or a console window flashes on every trigger)
 powershell -File scripts/register_supplement_task.ps1
 ```
 

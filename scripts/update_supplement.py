@@ -26,8 +26,8 @@ exit 碼：0 = 全 ok 且已發布（或無變動）；2 = 部分 error 且已�
 手動執行（會顯示輸出）：
     uv run --with requests==2.34.2 python scripts/update_supplement.py
 
-排程註冊見 scripts/register_supplement_task.ps1（一律用 venv 的 pythonw.exe，
-避免每日閃主控台視窗；參數理由寫在該檔）。
+排程註冊見 scripts/register_supplement_task.ps1（一律用 venv 的 pythonw.exe，且須
+先換掉 uv 產生的那個，否則仍會閃主控台視窗；步驟與參數理由寫在該檔）。
 
 注意排程「執行成功」不等於「資料有更新」。真正的護欄是前端按類別的
 「N 天未更新」紅色橫幅，它看的是結果。

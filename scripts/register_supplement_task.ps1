@@ -3,6 +3,10 @@
 # 前置（只需一次）：在 repo 根目錄建立 venv 並安裝 requests（鎖定版本，與 README 手動執行指令一致）
 #     uv venv
 #     uv pip install requests==2.34.2
+#     $base = & .venv\Scripts\python.exe -c "import sys; print(sys.base_prefix)"
+#     Copy-Item "$base\Lib\venv\scripts\nt\pythonw.exe" .venv\Scripts\pythonw.exe -Force
+#   後兩行不可省：uv venv 產生的 pythonw.exe 是主控台程式（uv 0.11.8 實測：與 python.exe
+#   同一個檔），每次觸發都會閃黑窗；要換成標準庫的 GUI launcher。重建 venv 後要重做。
 #
 # 每個參數都是修掉一個實際會咬人的預設值，別省：
 # - -StartWhenAvailable：關機錯過的排程在下次開機補跑。這台不是全天開，少了它會靜默漏跑。
