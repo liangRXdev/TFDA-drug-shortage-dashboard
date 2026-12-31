@@ -2,7 +2,7 @@ import type { SupplementResult } from './lib/supplement'
 
 // ----------------------------------------------------------------------
 // 頁首狀態橫幅：資料過期（CR-06）、上游停更疑似訊號（增量 F）、公告頁補抓（增量 S）。
-// 三者各自獨立判斷、可同時出現、互不遮蔽。抽成獨立元件以便測試實際渲染文字（B4）。
+// 三者各自獨立判斷、可同時出現；唯一例外：補抓可信時清單已對齊官網，不再顯示停更訊號。抽成獨立元件以便測試實際渲染文字（B4）。
 // ----------------------------------------------------------------------
 export interface StatusBannersProps {
   dataStale: boolean;
@@ -43,11 +43,13 @@ export default function StatusBanners({
         </div>
       )}
       {/* 上游停更疑似訊號（增量 F）：排程照跑但上游公告日期未前進。
-          文案刻意不寫「上游已停更」——同日修訂與局部停更不會觸發，這是疑似訊號。 */}
-      {upstreamFrozen && (
+          文案刻意不寫「上游已停更」——同日修訂與局部停更不會觸發，這是疑似訊號。
+          補抓可信（三類同次成功且新鮮）時清單已與官網一致，再說「時效需留意」會誤導；
+          補抓失敗、過期或未載入時照常顯示。 */}
+      {upstreamFrozen && !supplement?.trusted && (
         <div role="status" style={{ ...AMBER_STYLE, display: 'flex', alignItems: 'center', gap: '8px' }}>
           <span>
-            ⚠️ 已連續 {frozenRuns} 次觀測未見上游公告日期前進
+            ⚠️ 已連續 {frozenRuns} 次觀測未見政府開放資料公告日期前進
             （最新公告：{upstreamMaxDate}），清單時效需留意。
           </span>
         </div>

@@ -61,9 +61,23 @@ describe('StatusBanners：實際渲染', () => {
     });
     const t = text(html);
     expect(t).toContain('目前為 12 天前');
-    expect(t).toContain('已連續 4 次觀測未見上游公告日期前進');
+    expect(t).toContain('已連續 4 次觀測未見政府開放資料公告日期前進');
     expect(t).toContain('「已恢復」類補抓失敗。');
     expect(html.match(/role="alert"/g)).toHaveLength(2);
+  });
+
+  const FROZEN = { upstreamFrozen: true, frozenRuns: 7, upstreamMaxDate: '2026/11/02' };
+
+  it('補抓可信 → 清單已對齊官網，不顯示停更橫幅，只留補抓資訊', () => {
+    const t = text(render({ ...FROZEN, supplement: result({ info: '表中 4 筆較新公告…' }) }));
+    expect(t).toBe('ℹ️ 表中 4 筆較新公告…');
+    expect(render({ ...FROZEN, supplement: result({}) })).toBe('');
+  });
+
+  it('補抓不可信或未載入 → 停更橫幅照常顯示', () => {
+    for (const supplement of [null, result({ trusted: false, warnings: ['「有替代」類補抓資料已 4 天未更新。'] })]) {
+      expect(text(render({ ...FROZEN, supplement }))).toContain('已連續 7 次觀測未見');
+    }
   });
 
   it('補抓結果尚未就緒（null）時不渲染補抓橫幅', () => {

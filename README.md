@@ -20,7 +20,7 @@ A drug supply monitoring dashboard designed for clinical staff, pharmacy purchas
 * **Efficient multi-criteria filters**: intersect filters by text (product name / license number), status (red/yellow/green) and announcement year, with custom sort orders (latest announcement / longest shortage / alphabetical).
 * **Two independent staleness warnings**: separately detect two failure modes where "the screen is stuck in the past"; they are independent signals and can show at the same time.
   * **Schedule stopped** — warns when `last_updated` hasn't advanced for more than 10 days (GitHub automatically disables schedules in long-inactive repos).
-  * **Upstream stale** — prompts when the schedule is running but the TFDA's latest announcement date hasn't advanced for 4 consecutive observation periods. This is a **suspicion signal, not proof of staleness**: same-day revisions, corrections to old announcements and a single endpoint going stale won't trigger it.
+  * **Upstream stale** — prompts when the schedule is running but the TFDA's latest announcement date hasn't advanced for 4 consecutive observation periods. This is a **suspicion signal, not proof of staleness**: same-day revisions, corrections to old announcements and a single endpoint going stale won't trigger it. Hidden while the announcement-page supplement is trusted (all categories fetched successfully and fresh), because the list then already matches the official site.
 
 ---
 

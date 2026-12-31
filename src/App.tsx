@@ -186,7 +186,7 @@ export default function App() {
                 <div className="nav__meta">最後檢查：{data.last_updated.slice(0, 16).replace('T', ' ')}</div>
               )}
               {data?.upstream_max_date && (
-                <div className="nav__meta">上游最新公告：{data.upstream_max_date}</div>
+                <div className="nav__meta">開放資料最新公告：{data.upstream_max_date}</div>
               )}
             </div>
           </div>
