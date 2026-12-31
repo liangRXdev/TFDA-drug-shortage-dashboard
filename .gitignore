@@ -31,3 +31,4 @@ __pycache__/
 # dsms 補抓（增量 S）：本機排程的 venv 與執行 log
 .venv/
 scripts/update_supplement.log
+scripts/update_supplement.last_success

@@ -17,6 +17,8 @@ dsms 的 CI 可達性未驗證（plan-supplement.md D3）。只能在台灣網�
      重試一次；仍失敗就結束，**不 force push**。rebase 只會帶進 CI 改的主檔，
      不改寫補抓檔內各類的 base（那是計算當時的主檔，必須如實保留）。
   4. 全程寫入 scripts/update_supplement.log。
+  5. 帶 `--once-per-day`（排程用）時，今天已成功過（exit 0）就直接結束；成功日期記在
+     scripts/update_supplement.last_success。失敗與部分 error 不記，下次觸發會再試。
 
 exit 碼：0 = 全 ok 且已發布（或無變動）；2 = 部分 error 且已發布；
          3 = 發布失敗（commit 留在本機，下次一併推出）；1 = 同步失敗或主檔不可用，未發布。
@@ -38,6 +40,8 @@ from datetime import datetime
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(SCRIPTS)
 LOG_PATH = os.path.join(SCRIPTS, "update_supplement.log")
+STAMP_PATH = os.path.join(SCRIPTS, "update_supplement.last_success")
+ONCE_PER_DAY = "--once-per-day"
 SUPPLEMENT_REL = "public/data/supply_supplement.json"
 COMMIT_MESSAGE = "chore(data): 更新 dsms 公告頁補抓資料"
 
@@ -151,5 +155,33 @@ def main(run=run_cmd, logger=log, python=sys.executable):
     return scrape_code
 
 
+def succeeded_today(today):
+    """今天是否已有一次成功。標記不存在或讀不到一律當作沒有：寧可多跑，不可漏跑。"""
+    try:
+        with open(STAMP_PATH, encoding="utf-8") as f:
+            return f.read().strip() == today
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
+def cli(argv, job=None, logger=log, today=None):
+    """排程帶 --once-per-day：今天成功過就跳過。手動執行不帶旗標，一律會跑。
+
+    只有 exit 0 才寫標記；失敗與部分 error（exit 2）不寫，下次觸發會再試。
+    """
+    today = today or f"{datetime.now():%Y-%m-%d}"
+    if ONCE_PER_DAY in argv and succeeded_today(today):
+        logger("今天已成功執行過，跳過。")
+        return 0
+    code = (job or main)()
+    if code == 0:
+        try:
+            with open(STAMP_PATH, "w", encoding="utf-8") as f:
+                f.write(today)
+        except OSError as e:
+            logger(f"WARN: 無法寫入成功標記，今天的下次觸發會重跑：{e}")
+    return code
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(cli(sys.argv[1:]))

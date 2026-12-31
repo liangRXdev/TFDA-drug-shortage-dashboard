@@ -14,18 +14,25 @@
 # - 09:10：接在 recall-dashboard 的 09:00 之後，避免兩支同時對同一機關網站送請求。
 # - -AtLogOn ＋延遲 10 分鐘：-StartWhenAvailable 不可靠，2026-12-25 與 12-28 兩次登入後
 #   都沒補跑，資料停更 4 天。recall-dashboard 是登入後 5 分鐘，同樣要錯開。
+# - 解鎖觸發＋延遲 10 分鐘：從睡眠恢復只有解鎖、沒有登入事件，登入觸發不會動（2026-12-31
+#   09:16 恢復，每日觸發已錯過，13 分鐘後仍未補跑）。每次解鎖都會觸發，所以必須帶
+#   --once-per-day（今天已成功就跳過），否則會整天重抓。
 #
-# 註冊後務必核對，別信預設（Triggers 應有每日＋登入兩個）：
+# 註冊後務必核對，別信預設（Triggers 應有每日＋登入＋解鎖三個）：
 #     (Get-ScheduledTask -TaskName 'TFDA-shortage-supplement').Settings
 #     (Get-ScheduledTask -TaskName 'TFDA-shortage-supplement').Triggers
 
 $repo = Split-Path -Parent $PSScriptRoot
 $a = New-ScheduledTaskAction -Execute "$repo\.venv\Scripts\pythonw.exe" `
-       -Argument 'scripts\update_supplement.py' -WorkingDirectory $repo
+       -Argument 'scripts\update_supplement.py --once-per-day' -WorkingDirectory $repo
 $daily = New-ScheduledTaskTrigger -Daily -At 09:10
 $logon = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
 $logon.Delay = 'PT10M'
-$t = @($daily, $logon)
+$unlock = New-CimInstance -ClientOnly -CimClass (Get-CimClass `
+       -Namespace ROOT\Microsoft\Windows\TaskScheduler -ClassName MSFT_TaskSessionStateChangeTrigger) `
+       -Property @{ StateChange = [uint32]8; Enabled = $true; Delay = 'PT10M'
+                    UserId = "$env:USERDOMAIN\$env:USERNAME" }   # 8 = TASK_SESSION_UNLOCK
+$t = @($daily, $logon, $unlock)
 $s = New-ScheduledTaskSettingsSet -StartWhenAvailable -RunOnlyIfNetworkAvailable `
        -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
        -MultipleInstances IgnoreNew `

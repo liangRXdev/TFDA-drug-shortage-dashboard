@@ -4,7 +4,7 @@
 
 ## dsms 補抓（增量 S，2026-10-26 上線）
 
-opendata 104／105／106 停更期間，本機工作排程 `TFDA-shortage-supplement`（每日 09:10 及登入後 10 分鐘，接在 recall 的 09:00／登入後 5 分鐘之後）跑 `scripts/update_supplement.py`：抓 dsms 完整快照算差異，只寫 `public/data/supply_supplement.json` 並 push。
+opendata 104／105／106 停更期間，本機工作排程 `TFDA-shortage-supplement`（每日 09:10、登入後及解鎖後 10 分鐘，接在 recall 的 09:00／5 分鐘之後；帶 `--once-per-day`，今天 exit 0 過就跳過）跑 `scripts/update_supplement.py`：抓 dsms 完整快照算差異，只寫 `public/data/supply_supplement.json` 並 push。
 
 - **本機 checkout 必須停在 main**：包裝程式 push 到「目前分支」的 upstream。開功能分支後沒切回 main，隔天的資料 commit 會推到功能分支、看板不更新（前端 3 天後轉紅才看得出來）。改這個 repo 用 `git worktree`，不要切本機 checkout 的分支。
 - **排程中途被砍會卡死後續所有排程**（2026-11-18）：scraper 已寫檔、未 commit 就結束 → 之後每天 `git pull --rebase` FATAL「unstaged changes」，log 只有「作業開始」一行。PR #6 讓包裝程式自動還原「只有補抓檔」的殘留；其他已追蹤檔 dirty 仍會中止（log：「補抓檔以外的未提交變動」）——刻意的，不要放寬。
